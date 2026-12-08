@@ -4,11 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +42,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.colorclash.app.colorClash
+import dev.colorclash.app.ui.game.rememberTableClock
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -204,18 +202,19 @@ private fun LobbyActions(
             if (me.ready) {
                 BigButton("Ready! Tap to undo", ButtonTone.QUIET, { onReady(false) }, icon = { checkIcon(it) })
             } else {
-                // Nudges until they tap it. Read in the layer: as a plain value this recomposed every frame.
-                val transition = rememberInfiniteTransition(label = "ready")
-                val nudge = transition.animateFloat(1f, 1.04f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "readyScale")
-                BigButton("I'm ready", ButtonTone.PRIMARY, { onReady(true) }, Modifier.nudging(nudge))
+                // Nudges until they tap it, on the slow table clock rather than every frame.
+                val calm by LocalContext.current.colorClash.power.calm.collectAsStateWithLifecycle()
+                val clock = rememberTableClock(running = true, calm = calm)
+                BigButton("I'm ready", ButtonTone.PRIMARY, { onReady(true) }, Modifier.nudging(clock.pulse))
             }
         }
     }
 }
 
-private fun Modifier.nudging(scale: State<Float>): Modifier = graphicsLayer {
-    scaleX = scale.value
-    scaleY = scale.value
+private fun Modifier.nudging(pulse: State<Float>): Modifier = graphicsLayer {
+    val scale = 1f + 0.04f * pulse.value
+    scaleX = scale
+    scaleY = scale
 }
 
 /** The room code, small and boxed, in the header. */

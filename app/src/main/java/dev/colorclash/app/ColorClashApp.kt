@@ -6,6 +6,7 @@ import dev.colorclash.app.data.Prefs
 import dev.colorclash.app.feedback.Announcer
 import dev.colorclash.app.feedback.Feedback
 import dev.colorclash.app.feedback.Haptics
+import dev.colorclash.app.feedback.PowerWatch
 import dev.colorclash.app.feedback.SoundEngine
 import dev.colorclash.app.session.Session
 import dev.colorclash.app.session.SessionManager
@@ -27,6 +28,8 @@ class ColorClashApp : Application() {
         private set
     lateinit var updater: Updater
         private set
+    lateinit var power: PowerWatch
+        private set
 
     /** Both live as long as the process, like everything above them. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -38,8 +41,9 @@ class ColorClashApp : Application() {
         super.onCreate()
         prefs = Prefs(this, io)
         sessions = SessionManager(this, prefs)
+        power = PowerWatch(this)
         sound = SoundEngine(this, prefs.feedback)
-        feedback = Feedback(sound, Haptics(this, prefs.feedback), Announcer(this, prefs.feedback, io, sound::duckMusic))
+        feedback = Feedback(sound, Haptics(this, prefs.feedback), Announcer(this, prefs.feedback, io, sound::speak, sound::duckMusic))
         updater = Updater(this)
         // So the engine hears about memory pressure and hands its players back.
         registerComponentCallbacks(sound)

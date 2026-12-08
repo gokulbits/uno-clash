@@ -336,12 +336,11 @@ private fun bigTextSize(text: String) = when (text.length) {
     else -> 0.33f
 }
 
-/** Unplayable cards are drawn a little darker and flatter, never muddied by a scrim. */
+/** Unplayable cards are drawn darker but keep their color, so the hand still reads at a glance. */
 private class Tint(private val dimmed: Boolean) {
     operator fun invoke(c: Color): Color {
         if (!dimmed) return c
-        val l = 0.3f * c.red + 0.59f * c.green + 0.11f * c.blue
-        return lerp(lerp(c, Color(l, l, l, c.alpha), 0.12f), GameTheme.shadow.copy(alpha = c.alpha), 0.22f)
+        return lerp(c, GameTheme.shadow.copy(alpha = c.alpha), 0.3f)
     }
 }
 

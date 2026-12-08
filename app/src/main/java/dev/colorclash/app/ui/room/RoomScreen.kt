@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,7 @@ import dev.colorclash.app.ui.components.SheetTitle
 import dev.colorclash.app.ui.components.Toast
 import dev.colorclash.app.ui.components.rememberSeatPhotos
 import dev.colorclash.app.ui.game.GameScreen
+import dev.colorclash.app.ui.game.tensionFor
 import dev.colorclash.app.ui.theme.GameTheme
 import dev.colorclash.net.client.ClientStatus
 
@@ -73,6 +75,8 @@ fun RoomScreen(session: Session, onLeave: () -> Unit) {
 
     // Started from composition because Animatable needs a frame clock, which only composition has.
     LaunchedEffect(fx) { fx.run(app.feedback) }
+    val calm by app.power.calm.collectAsStateWithLifecycle()
+    SideEffect { fx.calm = calm }
 
     val view = LocalView.current
     DisposableEffect(Unit) {
@@ -92,6 +96,11 @@ fun RoomScreen(session: Session, onLeave: () -> Unit) {
                     // until the first lands.
                     val playing = if (current == null) null else fx.displayed ?: current
                     val waiting = lobby
+                    val tense = playing?.let(::tensionFor) == true
+                    DisposableEffect(tense) {
+                        app.feedback.setTension(tense)
+                        onDispose { app.feedback.setTension(false) }
+                    }
                     when {
                         playing != null -> GameScreen(
                             view = playing,
@@ -113,6 +122,7 @@ fun RoomScreen(session: Session, onLeave: () -> Unit) {
                                 app.feedback.sfx(Sfx.POP)
                                 app.feedback.buzz(Buzz.BUMP)
                             },
+                            calm = calm,
                             onIntent = session.client::send,
                             onReact = session.client::react,
                             onNextRound = { session.hosting?.host?.startNextRound() },

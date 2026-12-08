@@ -1,6 +1,7 @@
 package dev.colorclash.app.ui.game.fx
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -24,7 +25,10 @@ import androidx.compose.ui.unit.toSize
 import dev.colorclash.app.feedback.Feedback
 import dev.colorclash.app.feedback.Sfx
 import dev.colorclash.app.feedback.YOUR_TURN_CUE
+import dev.colorclash.app.feedback.buzzesOnArrival
 import dev.colorclash.app.feedback.cueFor
+import dev.colorclash.app.feedback.seatOf
+import dev.colorclash.app.feedback.Buzz
 import dev.colorclash.app.ui.game.Announcement
 import dev.colorclash.app.ui.game.SeatStamp
 import dev.colorclash.app.ui.game.HAND_CARD_WIDTH
@@ -49,6 +53,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -106,6 +111,20 @@ class Banner(val announcement: Announcement) {
     val progress = Animatable(0f)
 }
 
+/** A light travelling from [from] to [to], bowed away from the table's [middle] so it runs round the edge. */
+class TurnSweep(val from: Offset, val to: Offset, val middle: Offset) {
+    val progress = Animatable(0f)
+
+    fun at(p: Float): Offset {
+        val mid = (from + to) / 2f
+        val out = mid - middle
+        val length = out.getDistance().takeIf { it > 1f } ?: 1f
+        val control = mid + out / length * ((to - from).getDistance() * 0.3f)
+        val inv = 1 - p
+        return from * (inv * inv) + control * (2 * inv * p) + to * (p * p)
+    }
+}
+
 class ReactionFx(val id: Int, val at: Offset, val reaction: Int)
 
 /**
@@ -146,6 +165,17 @@ class TableFx {
     /** Flip: 0 on the light side, 1 on the dark, in between while it turns. */
     val darkness = Animatable(0f)
     val stamps = mutableStateListOf<StampFx>()
+    /** The light that runs from one seat to the next when the turn moves on. */
+    val sweeps = mutableStateListOf<TurnSweep>()
+    /**
+     * The phone is short on memory, saving battery or warm: fewer cards in the air, no turn light, a
+     * smaller celebration. Set from composition; read here on the main thread.
+     */
+    var calm = false
+    /** How much faster than normal effects are playing, to catch up with a backlog of updates. */
+    private var pace = 1f
+    /** Your buzz for the event in flight, held until its card actually lands. */
+    private var arrivalBuzz: Buzz? = null
     /** The seat a bad stamp is knocking sideways (yours means your hand). */
     var joltedSeat by mutableStateOf<Int?>(null)
         private set
@@ -163,6 +193,7 @@ class TableFx {
     // Written during layout, read by the effects coroutine and flights, all on the main thread, so no snapshot state needed.
     private val anchors = HashMap<Anchor, Spot>()
     private var layerOrigin = Offset.Zero
+    private var layerWidth = 0f
     private val pending = AtomicInteger(0)
     /**
      * Frames stop while the app is out of sight but updates don't, and a host with its screen off can
@@ -195,7 +226,10 @@ class TableFx {
         anchors.remove(anchor)
     }
 
-    fun layer(): Modifier = Modifier.onGloballyPositioned { layerOrigin = it.positionInWindow() }
+    fun layer(): Modifier = Modifier.onGloballyPositioned {
+        layerOrigin = it.positionInWindow()
+        layerWidth = it.size.width.toFloat()
+    }
 
     /** Shown straight away, not queued behind the game's effects. */
     fun react(seat: Int, reaction: Int) {
@@ -214,6 +248,8 @@ class TableFx {
         for (update in queue) {
             val backlog = pending.decrementAndGet()
             caughtUp = false
+            // Behind by a move or two (a run of bot turns): play them quicker rather than jump to the end.
+            pace = paceFor(backlog)
             try {
                 if (backlog < MAX_BACKLOG && update.events.isNotEmpty()) {
                     play(update, feedback)
@@ -257,17 +293,29 @@ class TableFx {
                 dealt = true
                 continue
             }
-            feedback.cue(cueFor(event, view.you))
+            val cue = cueFor(event, view.you)
+            val pan = seatOf(event)?.let(::panFor) ?: 0f
             val callout = announcementFor(event, view, update.events)
             val seatStamps = seatStampsFor(event, view.you)
             // A played card is called out as it lands; a picked color or an UNO call straight away.
             if (event !is EventView.CardPlayed) callout?.let { announce(it, feedback) }
             // Stamps land first; the event's own animation (cards flying to the victim) starts as they hit.
+            val stamped = seatStamps.isNotEmpty()
+            // Sounds and buzzes land with the thing they're about: a stamp's hit, a card reaching the pile.
+            if (!stamped) {
+                feedback.sound(cue, pan)
+                if (buzzesOnArrival(event)) arrivalBuzz = cue?.buzz else feedback.buzz(cue?.buzz)
+            }
             coroutineScope {
                 seatStamps.forEach { launch { stamp(it, view.you) } }
-                if (seatStamps.isNotEmpty()) delay(STAMP_IMPACT_MILLIS)
+                if (stamped) {
+                    delay(scaled(STAMP_IMPACT_MILLIS))
+                    feedback.cue(cue, pan)
+                }
                 animate(event, view, feedback)
             }
+            // Nothing arrived (no slot on screen, effects cut short): buzz anyway, just late.
+            arrive(feedback)
             if (event is EventView.CardPlayed) callout?.let { announce(it, feedback) }
         }
     }
@@ -284,6 +332,9 @@ class TableFx {
         val lit = if (view.side == Side.DARK) 1f else 0f
         if (darkness.value != lit && !darkness.isRunning) sideEffects?.launch { darkness.snapTo(lit) }
         if (tableTurn.value != 0f && !tableTurn.isRunning) sideEffects?.launch { tableTurn.snapTo(0f) }
+        if (before != null && before.round == view.round && before.current != view.current && view.phase == PhaseKind.TURN) {
+            sweepTurn(before.current, view.current)
+        }
         val turnStarts = view.isYourTurn && view.phase == PhaseKind.TURN &&
             (before == null || !before.isYourTurn || before.round != view.round || before.phase != PhaseKind.TURN)
         if (turnStarts) feedback.cue(YOUR_TURN_CUE)
@@ -291,9 +342,9 @@ class TableFx {
 
     private suspend fun animate(event: EventView, view: PlayerView, feedback: Feedback) {
         when (event) {
-            is EventView.RoundStarted -> delay(350)
+            is EventView.RoundStarted -> delay(scaled(350L))
             is EventView.StarterFlipped -> {
-                fly(event.card, Anchor.DrawPile, Anchor.DiscardPile, 420, toRotation = discardTilt(event.card), flips = true)
+                fly(event.card, Anchor.DrawPile, Anchor.DiscardPile, toRotation = discardTilt(event.card), flips = true)
                 land(event.card, feedback)
             }
             is EventView.CardPlayed -> {
@@ -301,9 +352,9 @@ class TableFx {
                     // A card scrolled out of sight in a big hand has no slot on screen; throw it from the hand instead.
                     val from = Anchor.HandCard(event.card.id).takeIf { it in anchors } ?: Anchor.Seat(view.you)
                     hiddenCards += event.card.id
-                    fly(event.card, from, Anchor.DiscardPile, 380, fromScale = HAND_SCALE, toRotation = discardTilt(event.card))
+                    fly(event.card, from, Anchor.DiscardPile, fromScale = HAND_SCALE, toRotation = discardTilt(event.card))
                 } else {
-                    fly(event.card, Anchor.Seat(event.player), Anchor.DiscardPile, 440, fromScale = SEAT_SCALE, toRotation = discardTilt(event.card), flips = true)
+                    fly(event.card, Anchor.Seat(event.player), Anchor.DiscardPile, fromScale = SEAT_SCALE, toRotation = discardTilt(event.card), flips = true)
                 }
                 land(event.card, feedback)
                 if (event.card.face.isDraw) shakeTable()
@@ -311,13 +362,13 @@ class TableFx {
             is EventView.Drew -> {
                 val cards = event.cards
                 if (event.player == view.you && cards != null) {
-                    drawIntoHand(cards)
+                    drawIntoHand(cards, feedback)
                 } else {
                     coroutineScope {
-                        repeat(event.count.coerceAtMost(MAX_DRAW_FLIGHTS)) { i ->
+                        repeat(event.count.coerceAtMost(drawFlights())) { i ->
                             launch {
-                                delay(i * 80L)
-                                fly(null, Anchor.DrawPile, Anchor.Seat(event.player), 360, toScale = SEAT_SCALE, fadesOut = true)
+                                delay(scaled(i * 80L))
+                                fly(null, Anchor.DrawPile, Anchor.Seat(event.player), weight = 0.9f, toScale = SEAT_SCALE, fadesOut = true)
                             }
                         }
                     }
@@ -341,7 +392,7 @@ class TableFx {
             }
             is EventView.Reversed -> {
                 val turn = if (event.direction == Direction.CLOCKWISE) 360f else -360f
-                arrowSpin.animateTo(arrowSpin.value + turn, tween(550, easing = FastOutSlowInEasing))
+                arrowSpin.animateTo(arrowSpin.value + turn, tween(scaled(550), easing = FastOutSlowInEasing))
             }
             is EventView.SideFlipped -> turnTableOver(event, view)
             is EventView.WildColorChosen -> burst(Anchor.DiscardPile, GameTheme.cardColor(event.color))
@@ -352,8 +403,8 @@ class TableFx {
             }
             is EventView.Challenged -> Unit // both players' stamps say it
             is EventView.HandsSwapped -> coroutineScope {
-                launch { fly(null, Anchor.Seat(event.player), Anchor.Seat(event.target), 460, SEAT_SCALE, SEAT_SCALE) }
-                launch { fly(null, Anchor.Seat(event.target), Anchor.Seat(event.player), 460, SEAT_SCALE, SEAT_SCALE) }
+                launch { fly(null, Anchor.Seat(event.player), Anchor.Seat(event.target), fromScale = SEAT_SCALE, toScale = SEAT_SCALE) }
+                launch { fly(null, Anchor.Seat(event.target), Anchor.Seat(event.player), fromScale = SEAT_SCALE, toScale = SEAT_SCALE) }
             }
             is EventView.HandsRotated -> flash(Anchor.DiscardPile, "Pass hands!", GameTheme.blue)
             is EventView.DeckReshuffled -> {
@@ -372,8 +423,8 @@ class TableFx {
      */
     private suspend fun turnTableOver(event: EventView.SideFlipped, view: PlayerView) = coroutineScope {
         val toDark = event.side == Side.DARK
-        launch { darkness.animateTo(if (toDark) 1f else 0f, tween(TURN_MILLIS + 400, easing = FastOutSlowInEasing)) }
-        tableTurn.animateTo(90f, tween(TURN_MILLIS / 2, easing = FastOutLinearInEasing))
+        launch { darkness.animateTo(if (toDark) 1f else 0f, tween(scaled(TURN_MILLIS + 400), easing = FastOutSlowInEasing)) }
+        tableTurn.animateTo(90f, tween(scaled(TURN_MILLIS / 2), easing = FastOutLinearInEasing))
         showOtherSide(event, view)
         tableTurn.snapTo(-90f)
         launch { burst(Anchor.DiscardPile, GameTheme.cardColor(event.top.color)) }
@@ -409,18 +460,18 @@ class TableFx {
         for (round in 0 until rounds) {
             for (d in dealt) {
                 val card = if (d.player == view.you) mine.getOrNull(round) else null
-                if (card == null && round >= DEAL_FLIGHTS_PER_PLAYER) continue
-                val wait = i++ * DEAL_GAP_MILLIS
+                if (card == null && round >= (if (calm) 1 else DEAL_FLIGHTS_PER_PLAYER)) continue
+                val wait = scaled(i++ * DEAL_GAP_MILLIS)
                 launch {
                     delay(wait)
-                    feedback.sfx(Sfx.DEAL, 0.5f)
+                    feedback.sfx(Sfx.DEAL, 0.5f, pan = panFor(d.player))
                     if (card != null) {
                         displayed?.let { if (it.hand.none { c -> c.id == card.id }) displayed = it.copy(hand = it.hand + card) }
                         incomingCards += card.id
-                        flyIntoHand(card, 340)
+                        flyIntoHand(card, weight = 0.85f)
                         incomingCards -= card.id
                     } else {
-                        fly(null, Anchor.DrawPile, Anchor.Seat(d.player), 320, toScale = SEAT_SCALE, fadesOut = true)
+                        fly(null, Anchor.DrawPile, Anchor.Seat(d.player), weight = 0.8f, toScale = SEAT_SCALE, fadesOut = true)
                     }
                 }
             }
@@ -428,33 +479,35 @@ class TableFx {
     }
 
     /** Makes room in the hand first, then flies each drawn card into its slot. */
-    private suspend fun drawIntoHand(cards: List<Card>) = coroutineScope {
+    private suspend fun drawIntoHand(cards: List<Card>, feedback: Feedback) = coroutineScope {
         val current = displayed ?: return@coroutineScope
         val fresh = cards.filter { card -> current.hand.none { it.id == card.id } }
         incomingCards += fresh.map { it.id }
         displayed = current.copy(hand = current.hand + fresh)
         fresh.forEachIndexed { i, card ->
             launch {
-                if (i < MAX_DRAW_FLIGHTS) {
-                    delay(i * 90L)
-                    flyIntoHand(card, 400)
+                if (i < drawFlights()) {
+                    delay(scaled(i * 90L))
+                    flyIntoHand(card)
+                    if (i == 0) arrive(feedback)
                 }
                 incomingCards -= card.id
             }
         }
     }
 
-    private suspend fun flyIntoHand(card: Card, millis: Int) {
+    private suspend fun flyIntoHand(card: Card, weight: Float = 1f) {
         val slot = Anchor.HandCard(card.id)
         awaitAnchor(slot)
-        fly(card, Anchor.DrawPile, slot, millis, toScale = HAND_SCALE, toRotation = anchors[slot]?.rotation ?: 0f, flips = true)
+        fly(card, Anchor.DrawPile, slot, weight = weight, toScale = HAND_SCALE, toRotation = anchors[slot]?.rotation ?: 0f, flips = true)
     }
 
     private suspend fun fly(
         card: Card?,
         from: Anchor,
         to: Anchor,
-        millis: Int,
+        /** Under 1 for quick flicks like dealing, over 1 for something slower. */
+        weight: Float = 1f,
         fromScale: Float = 1f,
         toScale: Float = 1f,
         toRotation: Float = 0f,
@@ -463,6 +516,9 @@ class TableFx {
     ) {
         val start = anchors[from] ?: anchors[Anchor.DrawPile] ?: return
         val fallback = center(to) ?: return
+        // Timed by how far it goes, in card widths, so a short hop doesn't crawl and a long throw doesn't zip.
+        val cardWidth = anchors[Anchor.DrawPile]?.bounds?.width?.takeIf { it > 0f } ?: (start.bounds.width.takeIf { it > 0f } ?: 1f)
+        val millis = scaled((flightMillis((fallback - (start.center - layerOrigin)).getDistance() / cardWidth) * weight).toInt())
         val flight = Flight(
             card = card,
             from = start.center - layerOrigin,
@@ -497,13 +553,53 @@ class TableFx {
         }
     }
 
+    /** Draw cards and wilds come down harder: a deeper thud and a bigger bounce. */
     private fun land(card: Card, feedback: Feedback) {
         placeOnPile(card)
-        feedback.sfx(Sfx.LAND)
+        val heavy = card.face.isDraw || card.face.isWild
+        feedback.sfx(Sfx.LAND, pitch = if (heavy) 0.82f else 1f)
+        arrive(feedback)
         sideEffects?.launch {
-            pileBump.snapTo(1f)
+            pileBump.snapTo(if (heavy) 1.7f else 1f)
             pileBump.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
         }
+    }
+
+    /** Plays the buzz held back for this event's arrival, once. */
+    private fun arrive(feedback: Feedback) {
+        val buzz = arrivalBuzz ?: return
+        arrivalBuzz = null
+        feedback.buzz(buzz)
+    }
+
+    /** A light runs from the seat whose turn it was to the one whose turn it is. */
+    private fun sweepTurn(from: Int, to: Int) {
+        if (calm) return
+        val start = center(Anchor.Seat(from)) ?: return
+        val end = center(Anchor.Seat(to)) ?: return
+        val middle = center(Anchor.DiscardPile) ?: return
+        val sweep = TurnSweep(start, end, middle)
+        sweeps += sweep
+        sideEffects?.launch {
+            try {
+                sweep.progress.animateTo(1f, tween(scaled(SWEEP_MILLIS), easing = FastOutSlowInEasing))
+            } finally {
+                sweeps -= sweep
+            }
+        }
+    }
+
+    private fun drawFlights() = if (calm) 2 else MAX_DRAW_FLIGHTS
+
+    private fun scaled(millis: Int): Int = (millis / pace).toInt()
+
+    private fun scaled(millis: Long): Long = (millis / pace).toLong()
+
+    /** -1 to 1 from where a seat sits across the screen, kept off the extremes so nothing is one-eared. */
+    private fun panFor(seat: Int): Float {
+        val at = center(Anchor.Seat(seat)) ?: return 0f
+        val width = layerWidth.takeIf { it > 0f } ?: return 0f
+        return ((at.x / width) * 2 - 1).coerceIn(-1f, 1f) * PAN_REACH
     }
 
     private fun placeOnPile(card: Card) {
@@ -529,7 +625,7 @@ class TableFx {
         stamps += shown
         launch { if (stamp.good) cheerSeat(stamp.seat) else joltSeat(stamp.seat) }
         try {
-            shown.progress.animateTo(1f, tween(STAMP_MILLIS, easing = LinearEasing))
+            shown.progress.animateTo(1f, tween(scaled(STAMP_MILLIS), easing = LinearEasing))
         } finally {
             stamps -= shown
         }
@@ -538,8 +634,8 @@ class TableFx {
     private suspend fun joltSeat(seat: Int) {
         joltedSeat = seat
         try {
-            delay(STAMP_IMPACT_MILLIS) // knocked as the stamp hits, not before
-            for (x in listOf(16f, -13f, 10f, -7f, 4f, 0f)) jolt.animateTo(x, tween(55))
+            delay(scaled(STAMP_IMPACT_MILLIS)) // knocked as the stamp hits, not before
+            wobble(jolt, 16f)
         } finally {
             joltedSeat = null
         }
@@ -548,7 +644,7 @@ class TableFx {
     private suspend fun cheerSeat(seat: Int) {
         cheeredSeat = seat
         try {
-            delay(STAMP_IMPACT_MILLIS)
+            delay(scaled(STAMP_IMPACT_MILLIS))
             cheer.snapTo(0f)
             cheer.animateTo(1f, tween(140))
             cheer.animateTo(0f, spring(dampingRatio = 0.3f, stiffness = Spring.StiffnessMedium))
@@ -562,7 +658,7 @@ class TableFx {
         val flash = Flash(center, text, color)
         flashes += flash
         try {
-            flash.progress.animateTo(1f, tween(700, easing = LinearEasing))
+            flash.progress.animateTo(1f, tween(scaled(700), easing = LinearEasing))
         } finally {
             flashes -= flash
         }
@@ -573,14 +669,22 @@ class TableFx {
         val burst = Burst(center, color)
         bursts += burst
         try {
-            burst.progress.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
+            burst.progress.animateTo(1f, tween(scaled(650), easing = FastOutSlowInEasing))
         } finally {
             bursts -= burst
         }
     }
 
-    private suspend fun shakeTable() {
-        for (x in listOf(18f, -14f, 10f, -6f, 0f)) shake.animateTo(x, tween(45))
+    private suspend fun shakeTable() = wobble(shake, 18f)
+
+    /**
+     * A kick and a loose spring back to rest: one smooth, dying wobble about [amplitude] pixels wide.
+     * The old stepped tweens through fixed offsets moved in straight lines and read as a stutter.
+     */
+    private suspend fun wobble(value: Animatable<Float, AnimationVector1D>, amplitude: Float) {
+        value.snapTo(0f)
+        val kick = if (Random.nextBoolean()) 1f else -1f
+        value.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = WOBBLE_STIFFNESS), initialVelocity = kick * amplitude * WOBBLE_OMEGA)
     }
 
     private suspend fun glowRed() {
@@ -589,7 +693,7 @@ class TableFx {
     }
 
     private fun celebrate(big: Boolean) {
-        bigConfetti = big
+        bigConfetti = big && !calm
         confettiBursts++
     }
 
@@ -618,7 +722,13 @@ class TableFx {
     }
 
     companion object {
-        private const val MAX_BACKLOG = 3
+        /** Past this many updates behind, effects are skipped outright; below it they speed up. */
+        private const val MAX_BACKLOG = 6
+        private const val SWEEP_MILLIS = 420
+        private const val PAN_REACH = 0.6f
+        private const val WOBBLE_STIFFNESS = 1500f
+        /** sqrt(stiffness): the spring's natural frequency, which turns an amplitude into a kick. */
+        private const val WOBBLE_OMEGA = 38.7f
         private const val MAX_QUEUED = 32
         private const val MAX_DRAW_FLIGHTS = 5
         private const val DEAL_FLIGHTS_PER_PLAYER = 3
@@ -633,6 +743,17 @@ class TableFx {
         private const val SEAT_SCALE = 0.42f
         /** Quick off the hand, gentle into place. */
         private val TOSS = CubicBezierEasing(0.2f, 0.7f, 0.25f, 1f)
+
+        /** Effects run this much faster with [backlog] updates still waiting behind the one playing. */
+        fun paceFor(backlog: Int): Float = when {
+            backlog <= 0 -> 1f
+            backlog == 1 -> 1.35f
+            backlog == 2 -> 1.7f
+            else -> 2.2f
+        }
+
+        /** Flight time for a throw [cardWidths] long: a hop next door is quick, a cross-table toss takes longer. */
+        fun flightMillis(cardWidths: Float): Int = (200 + 60 * cardWidths).toInt().coerceIn(240, 540)
 
         /** A steady little tilt per card, so the discard pile looks tossed rather than stacked. */
         fun discardTilt(card: Card): Float = ((card.id * 7919) % 25 - 12).toFloat()

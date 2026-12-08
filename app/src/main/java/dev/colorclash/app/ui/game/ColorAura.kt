@@ -3,16 +3,11 @@ package dev.colorclash.app.ui.game
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -26,6 +21,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -38,7 +34,8 @@ import dev.colorclash.rules.CardColor
  * The mat the discard pile is dealt onto, in whatever color is in play. It is the one thing on the
  * table that says what the color is when the top card can't — after a wild — so it stays put and
  * stays readable: stripes drift across it, and it swells when the color changes or a card lands.
- * The drift and the swell are read while drawing, so none of this recomposes.
+ * The drift and the swell are read while drawing, so none of this recomposes. The stripes sit in a
+ * layer of their own, so a tick of the table clock redraws them and not the rest of the mat.
  */
 @Composable
 fun ColorAura(
@@ -49,7 +46,7 @@ fun ColorAura(
 ) {
     val tint by animateColorAsState(GameTheme.cardColor(color), tween(COLOR_FADE), label = "matTint")
     val strength by animateFloatAsState(if (color == null) 0f else 1f, tween(COLOR_FADE), label = "matStrength")
-    val drift = rememberDrift()
+    val drift = LocalTableClock.current.drift
     val land = remember { Animatable(0f) }
     val change = remember { Animatable(0f) }
     LaunchedEffect(beat) {
@@ -65,15 +62,16 @@ fun ColorAura(
     val shapes = LocalColorShapes.current
     val edge = remember { Path() }
     val reach = MAT_PAD + SOFT_STEP * SOFT_RINGS
-    Canvas(Modifier.freeSize(cardWidth + reach * 2, cardWidth * CARD_ASPECT + reach * 2)) {
+    val box = Modifier.freeSize(cardWidth + reach * 2, cardWidth * CARD_ASPECT + reach * 2)
+    Canvas(box) {
         if (strength < 0.01f) return@Canvas
-        val pad = MAT_PAD.toPx()
-        val swell = 1f + 0.035f * land.value + 0.02f * change.value
-        val mat = Size((cardWidth.toPx() + pad * 2) * swell, (cardWidth.toPx() * CARD_ASPECT + pad * 2) * swell)
-        val at = Offset(center.x - mat.width / 2, center.y - mat.height / 2)
-        val corner = cardWidth.toPx() * 0.2f
+        val (at, mat, corner) = matBounds(cardWidth, land.value, change.value)
         softEdge(tint, at, mat, corner, strength)
         drawRoundRect(tint, at, mat, CornerRadius(corner), alpha = strength * (0.55f + 0.2f * change.value))
+    }
+    Canvas(box.graphicsLayer()) {
+        if (strength < 0.01f) return@Canvas
+        val (at, mat, corner) = matBounds(cardWidth, land.value, change.value)
         edge.reset()
         edge.addRoundRect(RoundRect(Rect(at, mat), CornerRadius(corner)))
         clipPath(edge) { stripes(mat, at, drift.value, strength) }
@@ -87,12 +85,23 @@ fun ColorAura(
         )
         // With colors off, the mat is all there is to say which color is in play.
         if (shapes && color != null) {
+            val pad = MAT_PAD.toPx()
+            val swell = 1f + 0.035f * land.value + 0.02f * change.value
             val away = mat.height / 2 - pad * swell / 2
             val mark = GameTheme.contentOn(tint).copy(alpha = strength * 0.9f)
             colorShape(color, center - Offset(0f, away), pad * 0.4f, mark, Color.Transparent, 0f)
             colorShape(color, center + Offset(0f, away), pad * 0.4f, mark, Color.Transparent, 0f)
         }
     }
+}
+
+private data class MatBounds(val at: Offset, val size: Size, val corner: Float)
+
+private fun DrawScope.matBounds(cardWidth: Dp, land: Float, change: Float): MatBounds {
+    val pad = MAT_PAD.toPx()
+    val swell = 1f + 0.035f * land + 0.02f * change
+    val mat = Size((cardWidth.toPx() + pad * 2) * swell, (cardWidth.toPx() * CARD_ASPECT + pad * 2) * swell)
+    return MatBounds(Offset(center.x - mat.width / 2, center.y - mat.height / 2), mat, cardWidth.toPx() * 0.2f)
 }
 
 /** Rings of the mat's shape, each wider and no stronger, so its edge melts into the table. */
@@ -123,15 +132,6 @@ private fun DrawScope.stripes(mat: Size, at: Offset, drift: Float, strength: Flo
     }
 }
 
-/** One stripe's worth of travel, over and over, which reads as an endless drift. */
-@Composable
-private fun rememberDrift(): State<Float> = rememberInfiniteTransition(label = "drift").animateFloat(
-    initialValue = 0f,
-    targetValue = 1f,
-    animationSpec = infiniteRepeatable(tween(DRIFT_MILLIS, easing = LinearEasing)),
-    label = "driftPhase",
-)
-
 /** Measures at the given size but takes up nothing, so it sits centered behind the pile. */
 private fun Modifier.freeSize(width: Dp, height: Dp) = layout { measurable, _ ->
     val w = width.roundToPx()
@@ -143,7 +143,6 @@ private fun Modifier.freeSize(width: Dp, height: Dp) = layout { measurable, _ ->
 private const val COLOR_FADE = 420
 private const val LAND_MILLIS = 600
 private const val CHANGE_MILLIS = 900
-private const val DRIFT_MILLIS = 2860
 /** How far the mat reaches past the cards, before its soft edge. */
 private val MAT_PAD = 15.dp
 private val MAT_BORDER = 2.dp
