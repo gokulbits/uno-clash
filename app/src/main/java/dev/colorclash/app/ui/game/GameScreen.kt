@@ -358,14 +358,15 @@ private fun OpponentsArc(
 ) {
     val opponents = opponentOrder(view)
     val positions = arcPositions(opponents.size)
-    BoxWithConstraints(modifier) {
-        // Narrow enough that five opponents fit across a small phone.
-        val seatWidth = 76.dp
+    BoxWithConstraints(modifier.padding(horizontal = 4.dp)) {
+        // Narrower when five won't fit side by side; the fan inside stays centred.
+        val seatWidth = seatWidth(opponents.size, maxWidth.value, SEAT_WIDTH.value).dp
         val seatHeight = 136.dp
         opponents.forEachIndexed { i, seat ->
             val (fx0, fy) = positions[i]
-            val x = maxWidth * fx0 - seatWidth / 2
-            val y = (maxHeight - seatHeight) * fy.coerceIn(0f, 1f)
+            val x = (maxWidth - seatWidth) * fx0
+            // The outer seats hang below the strip, down the table's sides; nothing clips them.
+            val y = (maxHeight - seatHeight) * fy.coerceAtLeast(0f)
             OpponentSeat(
                 seat = view.seats[seat],
                 isCurrent = seat == view.current && view.phase.isLive(),
@@ -1110,6 +1111,7 @@ private const val HAND_PIVOT = 1.2f
 private const val REACTIONS_PER_ROW = 6
 private val BUZZER_SIZE = 76.dp
 private val YOU_ROW_HEIGHT = 60.dp
+private val SEAT_WIDTH = 76.dp
 private val SEAT_SHAPE = RoundedCornerShape(18.dp)
 private val LOG_SHAPE = RoundedCornerShape(16.dp)
 /** How far down the opponents' strip the felt starts, so the far seats sit on its rim. */

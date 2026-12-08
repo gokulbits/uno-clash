@@ -270,7 +270,9 @@ fun HandFan(count: Int, modifier: Modifier = Modifier, facing: List<CardSide> = 
         if (cards <= 0) return@Canvas
         val cw = FAN_CARD_WIDTH.toPx()
         val cardSize = Size(cw, cw * CARD_ASPECT)
-        val step = if (cards > 1) min(7.dp.toPx(), 36.dp.toPx() / (cards - 1)) else 0f
+        // The spread shrinks with the seat, so a crowded table doesn't run fans into each other.
+        val spread = (size.width - cw - 20.dp.toPx()).coerceIn(12.dp.toPx(), 36.dp.toPx())
+        val step = if (cards > 1) min(7.dp.toPx(), spread / (cards - 1)) else 0f
         val turn = if (cards > 1) min(7f, 36f / (cards - 1)) else 0f
         val top = 4.dp.toPx()
         val drop = Offset(0.6.dp.toPx(), 0.9.dp.toPx())

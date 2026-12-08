@@ -131,8 +131,25 @@ class TableLogicTest {
         assertEquals(arc.map { it.first }.sorted(), arc.map { it.first })
         assertEquals(0.5f, arc[2].first, 0.001f)
         assertEquals(arc[0].second, arc[4].second, 0.001f)
-        assertTrue(arc[2].second < arc[0].second, "middle seat sits highest")
+        assertTrue(arc[2].second < arc[1].second && arc[1].second < arc[0].second, "middle seat sits highest")
+        // The ends drop well below their neighbours, down the sides of the table.
+        assertTrue(arc[0].second - arc[1].second > 0.6f, "outer seats sit down the sides")
         assertEquals(listOf(0.5f to 0.15f), arcPositions(1))
+    }
+
+    @Test
+    fun `five opponents fit side by side on a small phone`() {
+        for (width in listOf(320f, 360f, 384f, 411f)) {
+            for (count in 1..5) {
+                val seat = seatWidth(count, width, 76f)
+                val centres = arcPositions(count).map { (x, _) -> seat / 2 + (width - seat) * x }
+                centres.zipWithNext().forEach { (a, b) ->
+                    assertTrue(b - a >= seat + 4f - 0.01f, "$count seats on ${width}dp too close: $a and $b")
+                }
+                assertTrue(centres.all { it - seat / 2 >= -0.01f && it + seat / 2 <= width + 0.01f }, "stays on screen")
+            }
+        }
+        assertEquals(76f, seatWidth(3, 360f, 76f))
     }
 
     @Test
