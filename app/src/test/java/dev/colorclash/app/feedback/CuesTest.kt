@@ -32,6 +32,15 @@ class CuesTest {
     }
 
     @Test
+    fun `big hits rumble, a roulette spins`() {
+        assertEquals(Cue(Sfx.DRAW, Buzz.RUMBLE), cueFor(EventView.Drew(0, 6, DrawReason.DRAW_CARD), you = 0))
+        assertEquals(Cue(Sfx.DRAW, Buzz.BUMP), cueFor(EventView.Drew(0, 5, DrawReason.DRAW_CARD), you = 0))
+        assertEquals(Cue(Sfx.LOSE, Buzz.RUMBLE), cueFor(EventView.KnockedOut(0, 25), you = 0))
+        assertEquals(Cue(Sfx.WILD, Buzz.SPIN), cueFor(EventView.ColorRoulette(0, CardColor.RED, 3), you = 0))
+        assertEquals(Cue(Sfx.WILD), cueFor(EventView.ColorRoulette(1, CardColor.RED, 3), you = 0))
+    }
+
+    @Test
     fun `penalties hit hard only for the one who pays`() {
         assertEquals(Cue(Sfx.PENALTY, Buzz.HEAVY), cueFor(EventView.PenaltyApplied(2, caughtBy = 1, cards = 2), you = 2))
         assertEquals(Cue(Sfx.PENALTY), cueFor(EventView.PenaltyApplied(2, caughtBy = 1, cards = 2), you = 1))
@@ -105,7 +114,7 @@ class CuesTest {
 
     @Test
     fun `the no mercy events all make a noise`() {
-        assertEquals(Cue(Sfx.LOSE, Buzz.HEAVY), cueFor(EventView.KnockedOut(0, 26), you = 0))
+        assertEquals(Cue(Sfx.LOSE, Buzz.RUMBLE), cueFor(EventView.KnockedOut(0, 26), you = 0))
         assertEquals(Cue(Sfx.LOSE, null), cueFor(EventView.KnockedOut(1, 26), you = 0))
         assertEquals(Cue(Sfx.SKIP, Buzz.BUMP), cueFor(EventView.EveryoneSkipped(1), you = 0))
         // Whoever played it isn't the one being skipped.

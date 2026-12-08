@@ -56,6 +56,18 @@ To regenerate after tweaking the script:
 python tools/sfx/generate_sounds.py
 ```
 
+### Announcer voice
+
+The `vo_*.mp3` call-outs ("Skip!", "Draw seven!", "Dark side!" and the rest) are spoken by a Microsoft
+neural voice (`en-US-GuyNeural`) through Edge's free read-aloud service, recorded once by
+[`tools/voice/generate_voice.py`](tools/voice/generate_voice.py) with the `edge-tts` package. The game
+plays the files offline. They're **not covered by the CC0 above**; they're fine for this private project
+and would need another look before anything was published. The script also trims the silence the service
+pads each clip with and rewrites `feedback/VoiceLines.kt`. To change the voice, run it with `--voice`
+(`python -m edge_tts --list-voices` lists them). `VoiceLinesTest` fails if the game says a line that
+has no recording. Anything without one, like a stack past sixty, falls back to the phone's own
+text-to-speech.
+
 ### Swapping in other CC0 sounds
 
 Any file can be replaced with a CC0 sound (for example from [Kenney](https://kenney.nl/assets/category:Audio),

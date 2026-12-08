@@ -29,6 +29,15 @@ project, never published. See README.md for the player-facing overview.
   screen renders `fx.displayed`, not the latest view. Logic worth testing goes in pure functions
   (`TableLogic.kt`, `Feedback.kt`, `AddressRanking.kt`) with JVM unit tests.
 
+Budget phones come first: nothing on the table may animate every frame while idle. Ambient motion (the turn
+pulse, the mat's stripes, the turn ring) reads `TableClock`, which ticks ~25 times a second during a live round
+and not at all off screen; `PowerWatch.calm` (low-RAM, battery saver, or the phone warming up) stops it and trims
+the busiest effects. The window asks for 60 Hz. Short one-off effects in `TableFx` are fine.
+
+Sound: call-outs are recorded clips (`tools/voice/generate_voice.py`, played from `SoundEngine.speak`); text-to-speech
+only covers lines without one and isn't bound until then. Music is an `AudioTrack` fed by `LoopMixer`, so it loops
+without a gap and glides its volume and speed. Add a new spoken line? Add it to the script too, or `VoiceLinesTest` fails.
+
 Every color, shape, the title (`GAME_TITLE`) and fonts come from `GameTheme`; don't hardcode colors elsewhere.
 Portrait only. Cards are drawn in code, not bitmaps, and so are icons (`ui/components/Icons.kt`), not emoji or
 text arrows. Reactions and avatars are the only emoji.
@@ -47,6 +56,7 @@ takes its size from `MaterialTheme.typography`; `GameTheme.highlight` is the one
 ./gradlew :net:test --rerun              # re-run the socket integration tests
 ./gradlew :app:assembleDebug :app:lintDebug
 python tools/sfx/generate_sounds.py      # regenerate res/raw sounds (stdlib only)
+python tools/voice/generate_voice.py     # re-record announcer clips (needs edge-tts + internet)
 ```
 
 ## Gotchas

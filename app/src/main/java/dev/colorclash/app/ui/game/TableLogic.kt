@@ -97,6 +97,11 @@ fun sortHand(hand: List<Card>, byNumber: Boolean = false): List<Card> {
 
 data class RecentPlay(val seat: Int, val card: Card)
 
+/** Someone still in the round is down to their last card: the music leans forward. */
+fun tensionFor(view: PlayerView): Boolean =
+    view.phase != PhaseKind.ROUND_OVER && view.phase != PhaseKind.GAME_OVER &&
+        view.seats.any { !it.knockedOut && it.cardCount == 1 }
+
 /** Who plays after the current player, if the round is still going. Steps over anyone knocked out. */
 fun nextSeat(view: PlayerView): Int? {
     if (view.phase == PhaseKind.ROUND_OVER || view.phase == PhaseKind.GAME_OVER) return null

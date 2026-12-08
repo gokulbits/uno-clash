@@ -2,14 +2,9 @@ package dev.colorclash.app.ui.game
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -37,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -56,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -66,6 +63,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -99,7 +97,6 @@ import dev.colorclash.app.ui.components.Tag
 import dev.colorclash.app.ui.components.Toast
 import dev.colorclash.app.ui.components.chevronIcon
 import dev.colorclash.app.ui.components.colorDotsIcon
-import dev.colorclash.app.ui.components.directionIcon
 import dev.colorclash.app.ui.components.offlineIcon
 import dev.colorclash.app.ui.components.robotIcon
 import dev.colorclash.app.ui.components.smileIcon
@@ -144,13 +141,15 @@ fun GameScreen(
     onLeave: () -> Unit,
     onTick: () -> Unit,
     onColorTap: () -> Unit,
+    /** The phone is short on memory, saving battery or running warm: nothing moves unless something happens. */
+    calm: Boolean = false,
 ) {
-    // One heartbeat for the whole table. Each seat used to run its own two, a dozen animations ticking
-    // every frame, nearly all of them for nothing.
-    val pulse = rememberPulse()
+    // One slow heartbeat for the whole table; see TableClock.
+    val clock = rememberTableClock(running = view.phase.isLive(), calm = calm)
     CompositionLocalProvider(
         LocalColorShapes provides play.colorShapes,
-        LocalPulse provides pulse,
+        LocalTableClock provides clock,
+        LocalPulse provides clock.pulse,
         LocalCardSide provides view.side,
     ) {
         GameTable(
@@ -223,41 +222,36 @@ private fun GameTable(
                 onScores = { if (roundOver) scoresClosed = false else showScores = true },
             )
 
-            OpponentsArc(
-                view = view,
-                fx = fx,
-                next = nextSeat(view),
-                catchTarget = controls.catchTarget,
-                onCatch = { onIntent(PlayerIntent.Catch(it)) },
-                onPeek = { facingSeat = it },
-                modifier = Modifier.fillMaxWidth().height(200.dp),
-            )
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                // The opponents sit round the far end of the table; you're at the near end, below it.
+                TableFelt(
+                    clockwise = view.direction == Direction.CLOCKWISE,
+                    fx = fx,
+                    modifier = Modifier.matchParentSize().padding(start = 8.dp, end = 8.dp, top = FELT_TOP, bottom = 2.dp),
+                )
+                Column(Modifier.fillMaxSize()) {
+                    OpponentsArc(
+                        view = view,
+                        fx = fx,
+                        next = nextSeat(view),
+                        catchTarget = controls.catchTarget,
+                        onCatch = { onIntent(PlayerIntent.Catch(it)) },
+                        onPeek = { facingSeat = it },
+                        modifier = Modifier.fillMaxWidth().height(200.dp),
+                    )
 
-            CenterTable(
-                view = view,
-                fx = fx,
-                controls = controls,
-                onDraw = { onIntent(PlayerIntent.Draw) },
-                onPeek = { showPeek = true },
-                onTick = onTick,
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            )
-
-            // Kept clear of the UNO buzzer, which sits over its right end.
-            Column(
-                Modifier.fillMaxWidth().height(54.dp).padding(start = 16.dp, end = BUZZER_SIZE + 16.dp),
-                verticalArrangement = Arrangement.Bottom,
-            ) {
-                log.forEachIndexed { i, line ->
-                    Text(
-                        line,
-                        color = GameTheme.text.copy(alpha = 0.45f + 0.55f * (i + 1) / log.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    CenterTable(
+                        view = view,
+                        fx = fx,
+                        controls = controls,
+                        onDraw = { onIntent(PlayerIntent.Draw) },
+                        onPeek = { showPeek = true },
+                        modifier = Modifier.fillMaxWidth().weight(1f),
                     )
                 }
             }
+
+            YouRow(view, log, onTick = onTick, onLog = { showPeek = true })
 
             Box(Modifier.fillMaxWidth()) {
                 val sides = Modifier.padding(horizontal = REACTION_BUTTON_SIZE)
@@ -293,7 +287,10 @@ private fun GameTable(
         if (!roundOver) {
             UnoBuzzer(
                 onPress = { if (controls.canCallLastCard) onIntent(PlayerIntent.CallLastCard) },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 2.dp, bottom = HAND_HEIGHT + ACTION_BAR_HEIGHT - 10.dp),
+                // Docked at the right end of your row, centred on it.
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 4.dp, bottom = HAND_HEIGHT + ACTION_BAR_HEIGHT + YOU_ROW_HEIGHT / 2 - BUZZER_SIZE * 0.65f),
             )
         }
 
@@ -409,20 +406,31 @@ private fun OpponentSeat(
     modifier: Modifier,
 ) {
     val pulse = LocalPulse.current
-    // Tap a seat for the exact count; big hands bunch up in the fan.
-    var showCount by remember { mutableStateOf(false) }
-    LaunchedEffect(showCount) {
-        if (showCount) {
-            delay(2_000)
-            showCount = false
-        }
+    // A plate under whoever's playing (yellow) and whoever's next (blue). Only those two: with five
+    // opponents the seats overlap, and a plate on every one turned the arc into a pile of boxes.
+    val plateEdge = when {
+        isCurrent -> GameTheme.highlight
+        isNext -> GameTheme.blue
+        else -> null
     }
     Column(
         modifier
             .alpha(if (seat.knockedOut) 0.5f else 1f)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                if (onPeek != null) onPeek() else showCount = true
-            },
+            .then(
+                if (plateEdge != null) {
+                    Modifier.background(GameTheme.shadow.copy(alpha = 0.32f), SEAT_SHAPE).border(2.dp, plateEdge, SEAT_SHAPE)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(top = 6.dp, bottom = 4.dp)
+            .then(
+                if (onPeek != null) {
+                    Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPeek)
+                } else {
+                    Modifier
+                },
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -433,14 +441,6 @@ private fun OpponentSeat(
                 ring = if (isCurrent) GameTheme.highlight else null,
                 modifier = if (isCurrent) Modifier.pulsing(pulse) else Modifier,
             )
-            if (showCount) {
-                Tag(
-                    "${seat.cardCount}",
-                    GameTheme.highlight,
-                    Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-4).dp),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-            }
             if (isNext) {
                 Tag("NEXT", GameTheme.blue, Modifier.align(Alignment.TopStart).offset(x = (-12).dp, y = (-4).dp))
             }
@@ -453,8 +453,11 @@ private fun OpponentSeat(
         Box(contentAlignment = Alignment.Center) {
             HandFan(seat.cardCount, Modifier.offset(y = (-8).dp), facing = seat.facing)
             // The clip says the fan opens, and takes no height of its own: the seats are already tight.
+            // Always shown: big hands bunch up in the fan, and the count is what you're watching.
             if (onPeek != null) {
                 PeekClip(seat.cardCount, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = (-6).dp), onPeek)
+            } else if (!seat.knockedOut) {
+                CountChip(seat.cardCount, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = (-6).dp))
             }
         }
         // Dark so it reads over anything; yellow on their turn.
@@ -499,6 +502,20 @@ private fun PeekClip(count: Int, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
+@Composable
+private fun CountChip(count: Int, modifier: Modifier) {
+    Text(
+        "$count",
+        modifier
+            .clip(GameTheme.tagShape)
+            .background(GameTheme.scrim)
+            .border(1.dp, GameTheme.glassEdge, GameTheme.tagShape)
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+        color = if (count == 1) GameTheme.danger else GameTheme.text,
+        style = MaterialTheme.typography.labelMedium,
+    )
+}
+
 /** A small badge on a seat's avatar saying something's up with that player. */
 @Composable
 private fun SeatMark(modifier: Modifier, icon: DrawScope.(Color) -> Unit) {
@@ -522,22 +539,10 @@ private fun CenterTable(
     controls: TableControls,
     onDraw: () -> Unit,
     onPeek: () -> Unit,
-    onTick: () -> Unit,
     modifier: Modifier,
 ) {
     val pulse = LocalPulse.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        // Straight above the piles. Nothing to point at until the starter card is turned over.
-        if (!fx.pileCleared) {
-            Canvas(
-                Modifier
-                    .padding(bottom = 6.dp)
-                    .size(40.dp)
-                    .graphicsLayer { rotationZ = fx.arrowSpin.value },
-            ) {
-                directionIcon(GameTheme.text, view.direction == Direction.CLOCKWISE)
-            }
-        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Box(
                 Modifier
@@ -592,24 +597,74 @@ private fun CenterTable(
                 }
             }
         }
-        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (view.isYourTurn && view.phase.isLive()) {
-                TurnRing(view.turnMillisLeft, view.settings.turnTimerSeconds, size = 36.dp, showSeconds = true, onFinalSeconds = onTick)
-            }
-            Text(
-                controls.headline,
-                if (view.isYourTurn && view.phase.isLive()) Modifier.pulsing(pulse, 1.04f) else Modifier,
-                style = MaterialTheme.typography.titleLarge,
-                color = if (view.isYourTurn) GameTheme.highlight else GameTheme.text,
-                textAlign = TextAlign.Center,
-            )
-        }
+        Text(
+            controls.headline,
+            Modifier
+                .padding(top = 12.dp, start = 16.dp, end = 16.dp)
+                .then(if (view.isYourTurn && view.phase.isLive()) Modifier.pulsing(pulse, 1.04f) else Modifier),
+            style = MaterialTheme.typography.titleLarge,
+            color = if (view.isYourTurn) GameTheme.highlight else GameTheme.text,
+            textAlign = TextAlign.Center,
+        )
         if (view.pendingDraw > 0) {
             // A stack that's still growing beats like the headline, so it reads as a threat.
             Tag("+${view.pendingDraw} waiting", GameTheme.danger, Modifier.padding(top = 4.dp).pulsing(pulse, 1.1f), style = MaterialTheme.typography.labelMedium)
         }
         if (nextSeat(view) == view.you && !view.isYourTurn) {
             HintText("You're up next")
+        }
+    }
+}
+
+/** Your place at the near end of the table: you, your turn clock, and the last moves (tap for the cards). */
+@Composable
+private fun YouRow(view: PlayerView, log: List<String>, onTick: () -> Unit, onLog: () -> Unit) {
+    val pulse = LocalPulse.current
+    val you = view.seats[view.you]
+    val yourTurn = view.isYourTurn && view.phase.isLive()
+    Row(
+        // Kept clear of the UNO buzzer, which docks at its right end.
+        Modifier.fillMaxWidth().height(YOU_ROW_HEIGHT).padding(start = 12.dp, end = BUZZER_SIZE + 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+            if (yourTurn) {
+                TurnRing(view.turnMillisLeft, view.settings.turnTimerSeconds, size = 52.dp, secondsBadge = true, onFinalSeconds = onTick)
+            }
+            AvatarBadge(
+                you.info,
+                size = 40.dp,
+                ring = if (yourTurn) GameTheme.highlight else null,
+                modifier = if (yourTurn) Modifier.pulsing(pulse) else Modifier,
+            )
+        }
+        Row(
+            Modifier
+                .weight(1f)
+                .clip(LOG_SHAPE)
+                .background(GameTheme.panel)
+                .border(1.dp, GameTheme.glassEdge, LOG_SHAPE)
+                .clickable(onClickLabel = "Recent plays", role = Role.Button, onClick = onLog)
+                .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                val lines = log.takeLast(2)
+                if (lines.isEmpty()) {
+                    Text(you.info.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                lines.forEachIndexed { i, line ->
+                    Text(
+                        line,
+                        color = if (i == lines.lastIndex) GameTheme.text else GameTheme.mutedText,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Canvas(Modifier.size(12.dp)) { chevronIcon(GameTheme.mutedText) }
         }
     }
 }
@@ -698,6 +753,8 @@ private fun Hand(view: PlayerView, fx: TableFx, play: PlaySettings, onPlay: (Int
                 HandCard(
                     card = card,
                     playable = card.id in view.playable,
+                    // Off turn nothing's playable anyway, so the hand stays in full color.
+                    dimmed = view.isYourTurn && card.id !in view.playable,
                     rotation = rotation,
                     drop = (abs(i - mid) * abs(i - mid) * 1.2f).dp.coerceAtMost(18.dp),
                     incoming = { card.id in fx.incomingCards },
@@ -726,6 +783,7 @@ private fun Hand(view: PlayerView, fx: TableFx, play: PlaySettings, onPlay: (Int
 private fun HandCard(
     card: Card,
     playable: Boolean,
+    dimmed: Boolean,
     rotation: Float,
     drop: Dp,
     incoming: () -> Boolean,
@@ -795,7 +853,7 @@ private fun HandCard(
             card,
             HAND_CARD_WIDTH,
             Modifier.then(if (selected) Modifier.border(3.dp, GameTheme.highlight, RoundedCornerShape(HAND_CARD_WIDTH * 0.11f)) else Modifier),
-            dimmed = !playable,
+            dimmed = dimmed,
             elevation = if (selected) 10.dp else 3.dp,
         )
     }
@@ -803,19 +861,28 @@ private fun HandCard(
 
 /** Turn timer ring, counted down locally from what the host said was left. */
 @Composable
-fun TurnRing(millisLeft: Long?, totalSeconds: Int?, size: Dp, showSeconds: Boolean = false, onFinalSeconds: (() -> Unit)? = null) {
+fun TurnRing(
+    millisLeft: Long?,
+    totalSeconds: Int?,
+    size: Dp,
+    showSeconds: Boolean = false,
+    /** Seconds in a chip on the ring's corner, leaving the middle for an avatar. */
+    secondsBadge: Boolean = false,
+    onFinalSeconds: (() -> Unit)? = null,
+) {
     if (millisLeft == null || totalSeconds == null) return
     val total = totalSeconds * 1000f
     val pulse = LocalPulse.current
-    val progress = remember { Animatable(1f) }
-    LaunchedEffect(millisLeft) {
-        progress.snapTo((millisLeft / total).coerceIn(0f, 1f))
-        progress.animateTo(0f, tween(millisLeft.toInt().coerceAtLeast(0), easing = LinearEasing))
+    val clock = LocalTableClock.current
+    // Counted down on the table clock: a frame-rate tween here kept the screen redrawing all turn.
+    val startedAt = remember(millisLeft) { Snapshot.withoutReadObservation { clock.millis } }
+    val progress = remember(millisLeft, total) {
+        derivedStateOf { ((millisLeft - (clock.millis - startedAt)) / total).coerceIn(0f, 1f) }
     }
-    // Recompose once a second for the number, not every frame.
-    val seconds by remember(totalSeconds) { derivedStateOf { ceil(progress.value * totalSeconds).toInt() } }
-    val urgent by remember { derivedStateOf { progress.value < 0.25f } }
-    LaunchedEffect(seconds) { if (seconds in 1..FINAL_SECONDS && progress.isRunning) onFinalSeconds?.invoke() }
+    // Recompose once a second for the number, not every tick.
+    val seconds by remember(totalSeconds, progress) { derivedStateOf { ceil(progress.value * totalSeconds).toInt() } }
+    val urgent by remember(progress) { derivedStateOf { progress.value < 0.25f } }
+    LaunchedEffect(seconds) { if (seconds in 1..FINAL_SECONDS && progress.value > 0f) onFinalSeconds?.invoke() }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 4.dp.toPx()
@@ -827,7 +894,25 @@ fun TurnRing(millisLeft: Long?, totalSeconds: Int?, size: Dp, showSeconds: Boole
                 style = Stroke(stroke, cap = StrokeCap.Round),
             )
         }
-        if (showSeconds) {
+        if (secondsBadge) {
+            Text(
+                seconds.toString(),
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 6.dp, y = 2.dp)
+                    .then(if (urgent) Modifier.pulsing(pulse, 1.15f) else Modifier)
+                    .clip(CircleShape)
+                    .background(if (urgent) GameTheme.danger else GameTheme.ink)
+                    .border(1.5.dp, if (urgent) GameTheme.text else GameTheme.highlight, CircleShape)
+                    .size(24.dp)
+                    .wrapContentHeight(Alignment.CenterVertically),
+                color = GameTheme.text,
+                fontSize = 13.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center,
+            )
+        } else if (showSeconds) {
             Text(
                 seconds.toString(),
                 if (urgent) Modifier.pulsing(pulse, 1.15f) else Modifier,
@@ -971,7 +1056,8 @@ private fun ReactionTray(onPick: (Int) -> Unit, modifier: Modifier) {
 
 /**
  * Flip's dark side: the table goes nearly black and the four dark colors smoulder at its edges,
- * breathing with the pulse. All in the draw phase, and nothing at all on the light side.
+ * breathing with the pulse. The glows are drawn once into a layer of their own and the pulse only
+ * changes that layer's alpha: redrawing four screen-sized gradients every tick was real GPU work.
  */
 @Composable
 private fun DarkSideBackdrop(fx: TableFx) {
@@ -980,7 +1066,17 @@ private fun DarkSideBackdrop(fx: TableFx) {
         val d = fx.darkness.value
         if (d <= 0f) return@Canvas
         drawRect(Brush.verticalGradient(listOf(GameTheme.darkSideTop, GameTheme.darkSideBottom)), alpha = d)
-        val breath = 0.75f + 0.25f * pulse.value
+    }
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                alpha = 0.75f + 0.25f * pulse.value
+                compositingStrategy = CompositingStrategy.Offscreen
+            },
+    ) {
+        val d = fx.darkness.value
+        if (d <= 0f) return@Canvas
         val glows = listOf(
             GameTheme.purple to Offset(0f, size.height * 0.3f),
             GameTheme.teal to Offset(size.width, size.height * 0.22f),
@@ -990,28 +1086,12 @@ private fun DarkSideBackdrop(fx: TableFx) {
         val radius = size.width * 0.75f
         for ((color, at) in glows) {
             drawCircle(
-                Brush.radialGradient(listOf(color.copy(alpha = 0.32f * d * breath), Color.Transparent), center = at, radius = radius),
+                Brush.radialGradient(listOf(color.copy(alpha = 0.32f * d), Color.Transparent), center = at, radius = radius),
                 radius = radius,
                 center = at,
             )
         }
     }
-}
-
-/**
- * A heartbeat for whatever wants attention, from 0 to 1 and back. It's the State, not the Float, that
- * gets passed around: read as a Float it landed in the caller's composition scope, so every seat
- * (and the card fan under it) recomposed on every animation frame.
- */
-@Composable
-private fun rememberPulse(): State<Float> {
-    val transition = rememberInfiniteTransition(label = "pulse")
-    return transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(520), RepeatMode.Reverse),
-        label = "pulsePhase",
-    )
 }
 
 private val LocalPulse = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
@@ -1028,7 +1108,12 @@ private fun PhaseKind.isLive() = this != PhaseKind.ROUND_OVER && this != PhaseKi
 /** Hand cards lean around a point this far down their height, below the card itself. */
 private const val HAND_PIVOT = 1.2f
 private const val REACTIONS_PER_ROW = 6
-private val BUZZER_SIZE = 88.dp
+private val BUZZER_SIZE = 76.dp
+private val YOU_ROW_HEIGHT = 60.dp
+private val SEAT_SHAPE = RoundedCornerShape(18.dp)
+private val LOG_SHAPE = RoundedCornerShape(16.dp)
+/** How far down the opponents' strip the felt starts, so the far seats sit on its rim. */
+private val FELT_TOP = 52.dp
 private const val PHRASES_PER_ROW = 4
 private const val FINAL_SECONDS = 5
 private val REACTION_BUTTON_SIZE = 46.dp

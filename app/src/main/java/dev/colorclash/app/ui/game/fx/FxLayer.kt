@@ -54,7 +54,6 @@ import dev.colorclash.app.ui.game.TABLE_CARD_WIDTH
 import dev.colorclash.app.ui.theme.GameTheme
 import dev.colorclash.rules.Side
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -75,6 +74,7 @@ fun FxLayer(fx: TableFx, modifier: Modifier = Modifier) {
             drawRect(Brush.radialGradient(listOf(Color.Transparent, GameTheme.red.copy(alpha = a)), radius = size.maxDimension * 0.75f))
         }
         fx.bursts.forEach { BurstView(it) }
+        fx.sweeps.forEach { SweepView(it) }
         fx.flights.forEach { FlightView(it) }
         fx.flashes.forEach { FlashView(it) }
         fx.stamps.forEach { StampView(it) }
@@ -112,8 +112,15 @@ private fun FlightView(flight: Flight) {
                 rotationZ = mix(flight.fromRotation, flight.toRotation, p)
                 val height = sin(p * PI).toFloat()
                 val s = mix(flight.fromScale, flight.toScale, p) * (1 + 0.1f * height)
-                scaleX = if (flight.flips) s * abs(cos(turn(p) * PI)).toFloat() else s
+                scaleX = s
                 scaleY = s
+                // Turned over in 3D, about the card's long axis: the back swings away to edge-on, then
+                // the face swings in from the other edge.
+                if (flight.flips) {
+                    val t = turn(p)
+                    rotationY = if (t < 0.5f) t * 180f else t * 180f - 180f
+                    cameraDistance = 12f * density.density
+                }
                 shadowElevation = rest + lift * height
                 shape = CARD_SHAPE
                 clip = false
@@ -125,6 +132,28 @@ private fun FlightView(flight: Flight) {
             CardFace(card, FLIGHT_CARD_WIDTH, elevation = 0.dp)
         } else {
             CardBack(FLIGHT_CARD_WIDTH, elevation = 0.dp)
+        }
+    }
+}
+
+/**
+ * The turn passing: a bright head with a fading tail, running round the table's edge. Drawn only
+ * while it's moving, in the draw phase.
+ */
+@Composable
+private fun SweepView(sweep: TurnSweep) {
+    val density = LocalDensity.current
+    val head = with(density) { 7.dp.toPx() }
+    val glow = GameTheme.highlight
+    Canvas(Modifier.fillMaxSize()) {
+        val p = sweep.progress.value
+        val fade = if (p > 0.8f) (1 - p) / 0.2f else 1f
+        for (i in SWEEP_TAIL downTo 0) {
+            val q = (p - i * 0.045f).coerceAtLeast(0f)
+            val k = 1f - i / (SWEEP_TAIL + 1f)
+            val at = sweep.at(q)
+            drawCircle(glow.copy(alpha = 0.25f * k * fade), radius = head * 2.2f * k, center = at)
+            drawCircle(glow.copy(alpha = 0.9f * k * fade), radius = head * k, center = at)
         }
     }
 }
@@ -472,6 +501,7 @@ private fun Modifier.placeAt(at: Offset, centered: Boolean = false): Modifier = 
 }
 
 private const val BURST_RAYS = 12
+private const val SWEEP_TAIL = 5
 private const val REACTION_MILLIS = 2400
 /** The fraction of a seat stamp's time it takes to land (170 ms of 1150). */
 private const val STAMP_IMPACT = 0.15f

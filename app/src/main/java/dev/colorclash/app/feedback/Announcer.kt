@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import dev.colorclash.app.data.FeedbackSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
@@ -13,22 +14,26 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Calls out card effects through the phone's text-to-speech. Silent without an engine.
- * [onSpeaking] hears when a call-out starts and stops, so the music can make room for it.
+ * Calls out card effects. Recorded clips come first ([clips] says whether it had one); the phone's
+ * text-to-speech only covers what wasn't recorded, like a stack past sixty. The engine is a whole
+ * separate process, so it isn't bound until the first time it's needed, and that first line is lost.
+ * [onSpeaking] hears when speech starts and stops, so the music can make room for it.
  */
 class Announcer(
     context: Context,
     private val settings: StateFlow<FeedbackSettings>,
-    io: CoroutineScope,
+    private val io: CoroutineScope,
+    private val clips: (String) -> Boolean,
     private val onSpeaking: (Boolean) -> Unit = {},
 ) {
+    private val appContext = context.applicationContext
     @Volatile private var ready = false
     @Volatile private var tts: TextToSpeech? = null
 
-    init {
-        // The init callback lands on the main thread, and picking a language is blocking IPC to
-        // the engine, right as the app is trying to draw its first frame.
-        tts = TextToSpeech(context.applicationContext) { status ->
+    private fun bind() {
+        if (tts != null) return
+        // The init callback lands on the main thread, and picking a language is blocking IPC to the engine.
+        tts = TextToSpeech(appContext) { status ->
             if (status == TextToSpeech.SUCCESS) io.launch { runCatching { start() } }
         }
     }
@@ -37,6 +42,7 @@ class Announcer(
         val engine = tts ?: return
         val locale = Locale.getDefault().takeIf { engine.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE } ?: Locale.US
         engine.setLanguage(locale)
+        runCatching { engine.voices }.getOrNull()?.let { bestVoice(it, locale) }?.let { engine.voice = it }
         engine.setSpeechRate(1.1f)
         engine.setAudioAttributes(
             AudioAttributes.Builder()
@@ -58,7 +64,14 @@ class Announcer(
     }
 
     fun say(text: String) {
-        if (!ready || !settings.value.voice) return
+        if (!settings.value.voice) return
+        if (clips(text)) {
+            // A recording took over; don't let an older spoken line talk over it.
+            if (ready) tts?.stop()
+            return
+        }
+        bind()
+        if (!ready) return
         // Flush: if the table moves fast, the latest call-out is the one worth hearing.
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, LOUD, UTTERANCE_ID)
     }
@@ -75,3 +88,12 @@ class Announcer(
         val LOUD = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1f) }
     }
 }
+
+/**
+ * The engine's default is often its plainest voice. Prefer one that's installed and offline, in the
+ * phone's own accent, at the highest quality and then the lowest latency.
+ */
+private fun bestVoice(voices: Set<Voice>, locale: Locale): Voice? = voices
+    .filter { it.locale.language == locale.language && !it.isNetworkConnectionRequired }
+    .filterNot { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in it.features.orEmpty() }
+    .maxWithOrNull(compareBy<Voice>({ it.locale.country == locale.country }, { it.quality }, { -it.latency }))
