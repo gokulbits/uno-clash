@@ -69,7 +69,7 @@ internal class Transition(state: GameState) {
     )
 
     fun perform(action: Action) {
-        // Once someone else takes a turn, the window to catch a missed UNO call closes.
+        // Once someone else takes a turn, the window to catch a missed CLASH call closes.
         val startsTurn = action is PlayCard || action is Draw || action is Pass || action is ChallengeDrawFour
         if (startsTurn && exposed != action.player) exposed = null
 
@@ -121,7 +121,7 @@ internal class Transition(state: GameState) {
             events += GameEvent.Dealt(seat, hands[seat].toList())
         }
 
-        // No Mercy opens on a number card; classic only refuses a Wild Draw 4.
+        // Mayhem opens on a number card; classic only refuses a Wild Draw 4.
         var starter = drawPile.removeAt(0)
         while (
             if (rules.noMercy) starter.face.isAction else starter.face in setOf(Face.WILD_DRAW_FOUR, Face.WILD_DRAW_TWO)
@@ -185,7 +185,7 @@ internal class Transition(state: GameState) {
             drawCards(player, rules.powerFinish, DrawReason.POWER_FINISH)
         }
         if (hand.isEmpty()) return goOut(player, card)
-        // A call covers the play it was made for. Call early off a Discard All, play something else
+        // A call covers the play it was made for. Call early off a Color Dump, play something else
         // instead, and it lapses: otherwise one call would cover the rest of the round.
         if (hand.size > 1) called[player] = false
         if (hand.size == 1 && !called[player]) exposed = player
@@ -259,7 +259,7 @@ internal class Transition(state: GameState) {
             pick.keepTurn -> Unit
             // A wild the flip left on top: naming the color is the whole of it.
             pick.afterFlip -> advance(if (pick.bounced) 2 else 1)
-            // Flip's Wild Draw Color: the next player keeps drawing until your color shows up.
+            // Flip's Wild Hunt: the next player keeps drawing until your color shows up.
             top.face == Face.WILD_DRAW_COLOR -> {
                 current = seatAfter(player)
                 spinRoulette(current, color)
@@ -330,7 +330,7 @@ internal class Transition(state: GameState) {
         discard += turnedDiscard
     }
 
-    /** Everything else of that color goes under the Discard All card. */
+    /** Everything else of that color goes under the Color Dump card. */
     private fun discardAll(player: Int, color: CardColor) {
         val hand = hands[player]
         val extras = hand.filter { it.color == color }

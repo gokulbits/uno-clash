@@ -81,7 +81,7 @@ class ReleaseNotesTest {
     fun `a bullet wrapped over several lines stays one bullet`() {
         val blocks = parseReleaseNotes(
             """
-            ## UNO Flip
+            ## CLASH Flip
 
             - **112 double-sided cards.** The light side plays in red, yellow,
               green and blue;
@@ -93,7 +93,7 @@ class ReleaseNotesTest {
             """.trimIndent(),
         )
         assertEquals(
-            listOf("UNO Flip", "112 double-sided cards. The light side plays in red, yellow, green and blue; the dark side in pink, teal, orange and purple.", "Flip scores on its own ladder.", "A paragraph of its own, wrapped as well."),
+            listOf("CLASH Flip", "112 double-sided cards. The light side plays in red, yellow, green and blue; the dark side in pink, teal, orange and purple.", "Flip scores on its own ladder.", "A paragraph of its own, wrapped as well."),
             blocks.map { block ->
                 when (block) {
                     is NoteBlock.Heading -> block.text.plain()

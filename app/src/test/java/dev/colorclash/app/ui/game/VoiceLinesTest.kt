@@ -54,7 +54,7 @@ class VoiceLinesTest {
     }
 
     @Test
-    fun `colors, UNO, knockouts and the table turning over`() {
+    fun `colors, CLASH, knockouts and the table turning over`() {
         val lines = CardColor.entries.mapNotNull { spoken(EventView.WildColorChosen(1, it)) } +
             listOfNotNull(
                 spoken(EventView.LastCardCalled(1)),

@@ -39,7 +39,7 @@ class DeckTest {
         assertEquals(1, Deck.forRules(on, Rng(1)).count { it.face == Face.WILD_SWAP_HANDS })
         assertEquals((0..Deck.SIZE).toSet(), Deck.forRules(on, Rng(1)).map { it.id }.toSet())
         assertEquals(Deck.sizeFor(on), Deck.forRules(on, Rng(1)).size)
-        // No Mercy comes with its own 168; the house rule doesn't reach it.
+        // Mayhem comes with its own 168; the house rule doesn't reach it.
         val noMercy = RuleSet(mode = GameMode.NO_MERCY, swapHandsWild = true)
         assertEquals(Deck.NO_MERCY_SIZE, Deck.forRules(noMercy, Rng(1)).size)
         assertEquals(0, Deck.forRules(noMercy, Rng(1)).count { it.face == Face.WILD_SWAP_HANDS })

@@ -100,7 +100,7 @@ class TableLogicTest {
     }
 
     @Test
-    fun `UNO can be called at two cards and catch targets the exposed player`() {
+    fun `CLASH can be called at two cards and catch targets the exposed player`() {
         val r5 = card(5, Face.FIVE)
         val hands = listOf(listOf(r5, card(6, Face.ONE, CardColor.BLUE))) + List(3) { List(3) { i -> card(30 + it * 5 + i, Face.ONE, CardColor.BLUE) } }
         val start = table(hands)
@@ -204,7 +204,7 @@ class TableLogicTest {
             seatStampsFor(EventView.Drew(1, 4, DrawReason.DRAW_CARD), you = 0),
         )
         assertEquals("YOU DRAW 6!", seatStampsFor(EventView.Drew(0, 6, DrawReason.DRAW_CARD), you = 0).single().tag)
-        // Ordinary draws, UNO penalties and challenge cards don't get a stamp of their own.
+        // Ordinary draws, CLASH penalties and challenge cards don't get a stamp of their own.
         assertEquals(emptyList(), seatStampsFor(EventView.Drew(1, 1, DrawReason.TURN), you = 0))
         assertEquals(emptyList(), seatStampsFor(EventView.Drew(1, 2, DrawReason.MISSED_LAST_CARD), you = 0))
         assertEquals(emptyList(), seatStampsFor(EventView.Drew(1, 6, DrawReason.CHALLENGE), you = 0))
@@ -228,7 +228,7 @@ class TableLogicTest {
     }
 
     @Test
-    fun `action cards, colors and UNO get announced, plain numbers don't`() {
+    fun `action cards, colors and CLASH get announced, plain numbers don't`() {
         val view = table().view(0)
         assertEquals(
             Announcement("SKIP!", "Ben played a Skip", CardColor.RED, "Skip!"),
@@ -242,7 +242,7 @@ class TableLogicTest {
             Announcement("BLUE!", "Cy picked blue", CardColor.BLUE, "Blue!"),
             announcementFor(EventView.WildColorChosen(2, CardColor.BLUE), view),
         )
-        assertEquals("Dee called UNO", announcementFor(EventView.LastCardCalled(3), view)?.detail)
+        assertEquals("Dee called CLASH", announcementFor(EventView.LastCardCalled(3), view)?.detail)
         assertNull(announcementFor(EventView.CardPlayed(1, card(9, Face.SEVEN)), view))
         assertNull(announcementFor(EventView.Skipped(1), view))
     }
@@ -310,7 +310,7 @@ class TableLogicTest {
         assertEquals("24", spokenNumber(24))
     }
 
-    // No Mercy
+    // Mayhem
 
     private val noMercy = RuleSet(mode = GameMode.NO_MERCY, targetScore = 1000)
 
@@ -332,7 +332,7 @@ class TableLogicTest {
             phase = Phase.PickColor(roulette = true),
         )
         assertEquals("Name a color — you keep everything turned over", tableControls(state.view(0)).headline)
-        assertEquals("Ana is spinning for a color", tableControls(state.view(2)).headline)
+        assertEquals("Ana is naming a color to hunt for", tableControls(state.view(2)).headline)
         assertTrue(tableControls(state.view(0)).pickingColor)
     }
 
@@ -359,7 +359,7 @@ class TableLogicTest {
             assertFalse(c.label().contains("null"), "$face has no name")
             assertNotNull(announcementFor(EventView.CardPlayed(1, c), view), "$face has no callout")
         }
-        assertEquals("red Discard All", card(9, Face.DISCARD_ALL).label())
+        assertEquals("red Color Dump", card(9, Face.DISCARD_ALL).label())
         assertEquals("Wild +10", card(9, Face.WILD_DRAW_TEN, null).label())
     }
 
@@ -368,7 +368,7 @@ class TableLogicTest {
         val view = table(rules = noMercy).view(0)
         assertEquals("YOU'RE OUT!", seatStampsFor(EventView.KnockedOut(0, 26), you = 0).single().tag)
         assertEquals("OUT!", seatStampsFor(EventView.KnockedOut(1, 25), you = 0).single().tag)
-        assertEquals("NO MERCY!", announcementFor(EventView.KnockedOut(1, 25), view)?.title)
+        assertEquals("KNOCKED OUT!", announcementFor(EventView.KnockedOut(1, 25), view)?.title)
         assertEquals("Ben is out on 25 cards", describe(EventView.KnockedOut(1, 25), view))
         assertEquals("Ben skipped everyone and goes again", describe(EventView.EveryoneSkipped(1), view))
         assertEquals("Ben dumped 3 more red cards", describe(EventView.DiscardedAll(1, CardColor.RED, List(3) { card(it, Face.ONE) }), view))
@@ -381,11 +381,11 @@ class TableLogicTest {
         assertEquals("pink +5", card(9, Face.DRAW_FIVE, CardColor.PINK).label())
         assertEquals("blue Flip", card(9, Face.FLIP, CardColor.BLUE).label())
         assertEquals("Wild +2", card(9, Face.WILD_DRAW_TWO, null).label())
-        assertEquals("Wild Draw Color", card(9, Face.WILD_DRAW_COLOR, null).label())
+        assertEquals("Wild Hunt", card(9, Face.WILD_DRAW_COLOR, null).label())
 
         val view = table(rules = RuleSet(mode = GameMode.FLIP)).view(0)
         assertEquals("+5", announcementFor(EventView.CardPlayed(1, card(9, Face.DRAW_FIVE, CardColor.PINK)), view)?.title)
-        assertEquals("DRAW COLOR!", announcementFor(EventView.CardPlayed(1, card(9, Face.WILD_DRAW_COLOR, null)), view)?.title)
+        assertEquals("WILD HUNT!", announcementFor(EventView.CardPlayed(1, card(9, Face.WILD_DRAW_COLOR, null)), view)?.title)
 
         val top = card(5, Face.SEVEN, CardColor.TEAL)
         val dark = assertNotNull(announcementFor(EventView.SideFlipped(Side.DARK, top), view))

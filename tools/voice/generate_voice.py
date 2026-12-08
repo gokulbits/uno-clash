@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "app" / "src" / "main" / "res" / "raw"
 KOTLIN = ROOT / "app" / "src" / "main" / "java" / "dev" / "colorclash" / "app" / "feedback" / "VoiceLines.kt"
 
-DEFAULT_VOICE = "en-US-GuyNeural"
+DEFAULT_VOICE = "en-US-AvaNeural"
 # A touch quicker than normal speech: call-outs should land while the card is still settling.
 RATE = "+8%"
 # Stacks past this fall back to the phone's own text-to-speech.
@@ -35,11 +35,11 @@ SMALL_NUMBERS = [
 ]
 
 CARD_LINES = [
-    "Skip!", "Reverse!", "Draw two!", "Wild!", "Wild draw four!", "Draw four!", "Skip everyone!",
-    "Discard all!", "Reverse draw four!", "Draw six!", "Draw ten!", "Color roulette!",
-    "No mercy!", "UNO!",
+    "Skip!", "Reverse!", "Draw two!", "Wild!", "Wild draw four!", "Draw four!", "Sweep!",
+    "Color dump!", "Reverse draw four!", "Draw six!", "Draw ten!", "Color hunt!",
+    "Clash!", "Knocked out!",
     # Flip
-    "Draw one!", "Draw five!", "Wild draw two!", "Draw color!", "Bounced!", "Dark side!", "Light side!",
+    "Draw one!", "Draw five!", "Wild draw two!", "Wild hunt!", "Bounced!", "Dark side!", "Light side!",
 ]
 COLORS = ["Red!", "Yellow!", "Green!", "Blue!", "Pink!", "Teal!", "Orange!", "Purple!"]
 

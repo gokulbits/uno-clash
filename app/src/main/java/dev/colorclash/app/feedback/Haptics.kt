@@ -9,7 +9,7 @@ import androidx.annotation.RequiresApi
 import dev.colorclash.app.data.FeedbackSettings
 import kotlinx.coroutines.flow.StateFlow
 
-/** [SPIN] is a color roulette turning; [RUMBLE] is a big hit, like drawing six or being knocked out. */
+/** [SPIN] is a color hunt turning; [RUMBLE] is a big hit, like drawing six or being knocked out. */
 enum class Buzz { TICK, BUMP, HEAVY, SUCCESS, SPIN, RUMBLE }
 
 class Haptics(context: Context, private val settings: StateFlow<FeedbackSettings>) {

@@ -24,10 +24,10 @@
 ## ✨ Highlights
 
 - 🃏 **The real thing:** the full 108-card deck, a fair shuffle, and a deal that goes round the table one card at a time
-- 🔴 **UNO buzzer:** always on screen, never hints when to press it. Forget, and anyone can **CATCH!** you
+- 🔴 **CLASH buzzer:** always on screen, never hints when to press it. Forget, and anyone can **CATCH!** you
 - 🤖 **Friends or bots:** fill empty seats with Easy or Normal bots, or practise alone on one phone
 - 🏠 **House rules:** stacking, jump-in, 7-0, draw until playable, +4 challenges, a power-card finish penalty
-- 💀 **No Mercy:** the whole 168-card game — +4, +6, +10, Skip Everyone, Discard All, Color Roulette —
+- 💀 **Mayhem:** the whole 168-card game — +4, +6, +10, Sweep, Color Dump, Color Hunt —
   and 25 cards in your hand puts you out of the round
 - 💥 **Juicy table:** flying cards, stamps that slam onto whoever gets skipped or hit with a +2/+4, spoken call-outs
 - 😂 **Trash talk:** emoji reactions and quick-chat bubbles that pop out of your seat
@@ -50,7 +50,7 @@
 Match the top card by **color** or **number**, or play a wild. First to empty their hand wins the round
 and scores the cards left in everyone else's hands. Play to 100, 250 or 500 points, or just one round.
 
-The host picks **Classic** or **No Mercy** in the lobby; the table below is the classic deck.
+The host picks **Classic** or **Mayhem** in the lobby; the table below is the classic deck.
 
 | Card | What it does |
 | --- | --- |
@@ -61,14 +61,14 @@ The host picks **Classic** or **No Mercy** in the lobby; the table below is the 
 | **Wild** | Pick the next color. Scores 50 |
 | **Wild +4** | Pick the color; the next player draws 4 and misses their turn. If you played it while holding the color in play, they can challenge you. Scores 50 |
 
-On your turn, hit **UNO!** before playing your second-to-last card. Every turn has a 15-second timer
+On your turn, hit **CLASH!** before playing your second-to-last card. Every turn has a 15-second timer
 (the host can change it); run out three times in a row and a bot plays for you until you tap **I'm back**.
 
 Coming from a build before 1.0.0? Uninstall it first: those were signed with a temporary key, so
 Android won't update them. From 1.0.0 on, new versions install over the top.
 
 <details>
-<summary><b>💀 No Mercy</b></summary>
+<summary><b>💀 Mayhem</b></summary>
 
 A bigger, meaner deck: 168 cards, six new actions, and a hand that can get so big it throws you out. It
 brings its own rules, so stacking, the 7 swap, the 0 pass-along and draw-till-playable are all on and the
@@ -77,11 +77,11 @@ brings its own rules, so stacking, the 7 swap, the 0 pass-along and draw-till-pl
 | Card | What it does |
 | --- | --- |
 | **+4** | A colored one this time: the next player draws 4 and misses their turn |
-| **Skip everyone** | Everyone else loses their turn, so you go straight again |
-| **Discard all** | Dump every other card of that color from your hand onto the pile |
+| **Sweep** | Everyone else loses their turn, so you go straight again |
+| **Color Dump** | Dump every other card of that color from your hand onto the pile |
 | **Reverse +4** | Flips the direction, then the next player that way draws 4 — with two players, that's you |
 | **+6** / **+10** | Pick the color; the next player draws 6 or 10 and misses their turn |
-| **Color roulette** | The next player names a color, turns cards over until it shows up, and keeps the lot |
+| **Color Hunt** | The next player names a color, turns cards over until it shows up, and keeps the lot |
 
 **Stacking:** answer a draw card with one worth as much or more (a +6 onto a +4, a +10 onto anything), and
 the whole pile lands on the first player who can't.

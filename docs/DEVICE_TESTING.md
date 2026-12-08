@@ -103,9 +103,9 @@ Host on one phone; join from the others using each method once.
 
 - [ ] 6 seats (mix of phones and bots), play to 500 with stacking, jump-in and 7-0 on.
 - [ ] Every rule shows something on screen: skip flash, reverse spin, color burst after a wild, shake on +2/+4,
-  "UNO!" and "CATCH!", challenge result, hands swapping, confetti on a win.
+  "CLASH!" and "CATCH!", challenge result, hands swapping, confetti on a win.
 - [ ] Skip, Reverse, +2, Wild and +4 each pop a banner in the card's color as the card lands, and the phone says
-  it out loud ("Skip!", "Wild draw four!"). Picking a color says the color; calling UNO says "UNO!". The
+  it out loud ("Skip!", "Wild draw four!"). Picking a color says the color; calling CLASH says "CLASH!". The
   "Announce cards out loud" switch silences the voice but keeps the banners. On a phone with no speech engine
   installed, nothing breaks; there's just no voice.
 - [ ] Play a Wild and pick a color. **Expect:** the wheel bursts, goes, and stays gone while the card flies and

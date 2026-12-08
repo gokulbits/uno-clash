@@ -53,7 +53,7 @@ data class SeatView(
     val cardCount: Int,
     val score: Int,
     val calledLastCard: Boolean,
-    /** No Mercy: hit the mercy limit and they're out until the next round. */
+    /** Mayhem: hit the mercy limit and they're out until the next round. */
     val knockedOut: Boolean = false,
     /**
      * Flip only: the side of this seat's cards that faces the table, which the printed game lets
@@ -84,9 +84,9 @@ data class PlayerView(
     val winner: Int? = null,
     val roundPoints: Int? = null,
     val pendingDraw: Int = 0,
-    /** What a card has to be worth to stack onto [pendingDraw]. No Mercy only. */
+    /** What a card has to be worth to stack onto [pendingDraw]. Mayhem only. */
     val pendingDrawValue: Int = 0,
-    /** The color being picked is a Color Roulette spin, so whatever turns up is yours. */
+    /** The color being picked is a Color Hunt spin, so whatever turns up is yours. */
     val roulette: Boolean = false,
     val exposedPlayer: Int? = null,
     val drawPileCount: Int,

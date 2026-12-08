@@ -11,7 +11,7 @@ import kotlin.random.Random
 
 /**
  * Attacks when an opponent is close to going out and picks the color it holds most.
- * [BotLevel.EASY] plays any legal card, never challenges and forgets UNO about half the time.
+ * [BotLevel.EASY] plays any legal card, never challenges and forgets to call CLASH about half the time.
  */
 class SimpleBot(
     private val random: Random = Random.Default,
@@ -24,7 +24,7 @@ class SimpleBot(
         val legal = GameEngine.legalActions(state, seat)
         if (legal.isEmpty()) return null
         legal.firstOrNull { it is CatchLastCard }?.let { return it }
-        legal.firstOrNull { it is CallLastCard }?.let { if (!forgetsUno(state, seat)) return it }
+        legal.firstOrNull { it is CallLastCard }?.let { if (!forgetsToCall(state, seat)) return it }
         return chooseTurnAction(state, seat, legal)
     }
 
@@ -33,7 +33,7 @@ class SimpleBot(
         if (seat != state.current) return null
         return when (val phase = state.phase) {
             Phase.Turn -> Draw(seat)
-            // No Mercy has no pass: the card you drew has to go down.
+            // Mayhem has no pass: the card you drew has to go down.
             is Phase.DrewPlayable -> if (state.rules.noMercy) PlayCard(seat, phase.cardId) else Action.Pass(seat)
             is Phase.PickColor -> ChooseColor(seat, favoriteColor(state.hand(seat), state.side))
             Phase.PickSwapTarget -> swapTarget(state, seat)?.let { SwapWith(seat, it) }
@@ -45,8 +45,8 @@ class SimpleBot(
         .filter { it != seat && !state.players[it].knockedOut }
         .minByOrNull { state.hand(it).size }
 
-    /** An easy bot's UNO lapse. Fixed for a given table, so asking twice gives the same answer. */
-    private fun forgetsUno(state: GameState, seat: Int): Boolean =
+    /** An easy bot's CLASH lapse. Fixed for a given table, so asking twice gives the same answer. */
+    private fun forgetsToCall(state: GameState, seat: Int): Boolean =
         level == BotLevel.EASY && (state.round * 31 + seat * 7 + state.discardPile.size) % 2 == 0
 
     /** A move that advances the seat's own turn; no calls or catches. */

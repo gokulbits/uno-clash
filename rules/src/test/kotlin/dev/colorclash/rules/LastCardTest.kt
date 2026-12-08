@@ -118,7 +118,7 @@ class LastCardTest {
         assertFalse(after.players[0].calledLastCard)
     }
 
-    /** No Mercy's Discard All dumps a whole color, so a big hand can drop to one card in one play. */
+    /** Mayhem's Color Dump dumps a whole color, so a big hand can drop to one card in one play. */
     private val noMercy = RuleSet(mode = GameMode.NO_MERCY)
     private val dumpAll = t.red(Face.DISCARD_ALL)
     private val fiveCards = { extra: List<Card> ->

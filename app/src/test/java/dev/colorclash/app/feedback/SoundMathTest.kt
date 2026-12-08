@@ -37,7 +37,7 @@ class SoundMathTest {
         assertEquals("wild_draw_four", voiceKey("Wild draw four!"))
         assertEquals("reverse_draw_twelve", voiceKey("Reverse! Draw twelve!"))
         assertEquals("draw_45", voiceKey("Draw 45!"))
-        assertEquals("uno", voiceKey("UNO!"))
+        assertEquals("clash", voiceKey("Clash!"))
     }
 
     @Test

@@ -35,7 +35,7 @@ fun tableControls(view: PlayerView): TableControls {
         PhaseKind.ROUND_OVER -> view.winner?.let { if (it == view.you) "You won the round!" else "${view.nameOf(it)} won the round" } ?: "Round over"
         PhaseKind.PICK_COLOR -> when {
             view.roulette && yourTurn -> "Name a color — you keep everything turned over"
-            view.roulette -> "$current is spinning for a color"
+            view.roulette -> "$current is naming a color to hunt for"
             yourTurn -> "Pick a color"
             else -> "$current is picking a color"
         }
@@ -137,7 +137,7 @@ fun seatStampsFor(event: EventView, you: Int): List<SeatStamp> = when (event) {
         SeatStamp(event.player, StampMark.SKIP, if (event.player == you) "YOU'RE SKIPPED!" else "SKIPPED!", good = false),
     )
     // A +2 or +4 landing on you, or the penalty for finishing on a power card. A challenge's own
-    // stamps already cover those cards, and an UNO penalty has its own flash.
+    // stamps already cover those cards, and a missed CLASH has its own flash.
     is EventView.KnockedOut -> listOf(
         SeatStamp(event.player, StampMark.CROSS, if (event.player == you) "YOU'RE OUT!" else "OUT!", good = false),
     )
@@ -172,7 +172,7 @@ fun seatStampsFor(event: EventView, you: Int): List<SeatStamp> = when (event) {
 }
 
 /**
- * A table-wide callout: an action card landing, a color picked, an UNO call. With no [color] it's
+ * A table-wide callout: an action card landing, a color picked, a CLASH call. With no [color] it's
  * filled with all four colors of [side].
  */
 data class Announcement(
@@ -211,32 +211,32 @@ fun announcementFor(event: EventView, view: PlayerView, events: List<EventView> 
                 Face.WILD -> Triple("WILD!", "Wild!", "a Wild")
                 Face.WILD_DRAW_FOUR -> Triple("+4", "Wild draw four!", "a Wild Draw Four")
                 Face.DRAW_FOUR -> Triple("+4", "Draw four!", "a Draw Four")
-                Face.SKIP_EVERYONE -> Triple("SKIP ALL!", "Skip everyone!", "Skip Everyone")
-                Face.DISCARD_ALL -> Triple("DISCARD ALL!", "Discard all!", "a Discard All")
+                Face.SKIP_EVERYONE -> Triple("SWEEP!", "Sweep!", "a Sweep")
+                Face.DISCARD_ALL -> Triple("COLOR DUMP!", "Color dump!", "a Color Dump")
                 Face.WILD_REVERSE_DRAW_FOUR -> Triple("REVERSE +4", "Reverse draw four!", "a Reverse +4")
                 Face.WILD_DRAW_SIX -> Triple("+6", "Draw six!", "a Wild Draw Six")
                 Face.WILD_DRAW_TEN -> Triple("+10", "Draw ten!", "a Wild Draw Ten")
-                Face.WILD_COLOR_ROULETTE -> Triple("ROULETTE!", "Color roulette!", "a Color Roulette")
+                Face.WILD_COLOR_ROULETTE -> Triple("HUNT!", "Color hunt!", "a Color Hunt")
                 Face.DRAW_ONE -> Triple("+1", "Draw one!", "a Draw One")
                 Face.DRAW_FIVE -> Triple("+5", "Draw five!", "a Draw Five")
                 Face.WILD_DRAW_TWO -> Triple("+2", "Wild draw two!", "a Wild Draw Two")
-                Face.WILD_DRAW_COLOR -> Triple("DRAW COLOR!", "Draw color!", "a Wild Draw Color")
+                Face.WILD_DRAW_COLOR -> Triple("WILD HUNT!", "Wild hunt!", "a Wild Hunt")
                 // The table turning over has its own, bigger callout.
                 else -> return null
             }
             Announcement(title, "${who(event.player)} played $name", event.card.color, spoken)
         }
         is EventView.KnockedOut -> Announcement(
-            "NO MERCY!",
+            "KNOCKED OUT!",
             "${who(event.player)} ${if (event.player == view.you) "are" else "is"} out on ${event.cards} cards",
             null,
-            "No mercy!",
+            "Knocked out!",
         )
         is EventView.WildColorChosen -> {
             val name = event.color.name.lowercase()
             Announcement("${event.color.name}!", "${who(event.player)} picked $name", event.color, name.replaceFirstChar { it.uppercase() } + "!")
         }
-        is EventView.LastCardCalled -> Announcement("UNO!", "${who(event.player)} called UNO", null, "UNO!")
+        is EventView.LastCardCalled -> Announcement("CLASH!", "${who(event.player)} called CLASH", null, "Clash!")
         is EventView.SideFlipped -> sideAnnouncement(event, view, events)
         else -> null
     }
@@ -307,10 +307,10 @@ fun describe(event: EventView, view: PlayerView): String? {
         }
         is EventView.DiscardedAll ->
             "${who(event.player)} dumped ${plural(event.cards.size, "more ${event.color.name.lowercase()} card")}"
-        is EventView.ColorRoulette -> "${who(event.player)} spun ${event.color.name.lowercase()}"
+        is EventView.ColorRoulette -> "${who(event.player)} hunted for ${event.color.name.lowercase()}"
         is EventView.KnockedOut -> "${who(event.player)} ${if (event.player == view.you) "are" else "is"} out on ${event.cards} cards"
         is EventView.WildColorChosen -> "${who(event.player)} picked ${event.color.name.lowercase()}"
-        is EventView.LastCardCalled -> "${who(event.player)} called UNO!"
+        is EventView.LastCardCalled -> "${who(event.player)} called CLASH!"
         is EventView.PenaltyApplied -> "${who(event.caughtBy)} caught ${who(event.player).let { if (it == "You") "you" else it }}! +${event.cards}"
         is EventView.Challenged -> if (event.succeeded) {
             "${who(event.challenger)} caught ${who(event.offender)} bluffing a ${if (view.settings.rules.flip) "Wild +2" else "+4"}"
@@ -332,20 +332,20 @@ fun Card.label(): String {
         Face.REVERSE -> "Reverse"
         Face.DRAW_TWO -> "+2"
         Face.DRAW_FOUR -> "+4"
-        Face.SKIP_EVERYONE -> "Skip Everyone"
-        Face.DISCARD_ALL -> "Discard All"
+        Face.SKIP_EVERYONE -> "Sweep"
+        Face.DISCARD_ALL -> "Color Dump"
         Face.WILD -> "Wild"
         Face.WILD_DRAW_FOUR -> "Wild +4"
         Face.WILD_REVERSE_DRAW_FOUR -> "Reverse +4"
         Face.WILD_DRAW_SIX -> "Wild +6"
         Face.WILD_DRAW_TEN -> "Wild +10"
-        Face.WILD_COLOR_ROULETTE -> "Color Roulette"
+        Face.WILD_COLOR_ROULETTE -> "Color Hunt"
         Face.WILD_SWAP_HANDS -> "Swap Hands"
         Face.DRAW_ONE -> "+1"
         Face.DRAW_FIVE -> "+5"
         Face.FLIP -> "Flip"
         Face.WILD_DRAW_TWO -> "Wild +2"
-        Face.WILD_DRAW_COLOR -> "Wild Draw Color"
+        Face.WILD_DRAW_COLOR -> "Wild Hunt"
         else -> face.number.toString()
     }
     return color?.let { "${it.name.lowercase()} $face" } ?: face

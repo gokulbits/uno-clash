@@ -43,7 +43,7 @@ class RuleGuideTest {
     @Test
     fun `no mercy brings its own deck and forced rules`() {
         val guide = ruleGuide(GameSettings(RuleSet(mode = GameMode.NO_MERCY, targetScore = 1000)))
-        assertEquals("No Mercy", guide.mode)
+        assertEquals("Mayhem", guide.mode)
         assertEquals(
             listOf(
                 Face.SKIP, Face.REVERSE, Face.DRAW_TWO, Face.DRAW_FOUR, Face.SKIP_EVERYONE, Face.DISCARD_ALL, Face.WILD,
@@ -63,7 +63,7 @@ class RuleGuideTest {
     @Test
     fun `flip explains the two sides and only the cards its deck has`() {
         val guide = ruleGuide(GameSettings(RuleSet(mode = GameMode.FLIP), turnTimerSeconds = null))
-        assertEquals("Flip", guide.mode)
+        assertEquals("Flipside", guide.mode)
         assertEquals(
             listOf(
                 Face.SKIP, Face.REVERSE, Face.DRAW_ONE, Face.DRAW_FIVE, Face.SKIP_EVERYONE, Face.FLIP,
@@ -80,7 +80,7 @@ class RuleGuideTest {
         assertTrue("Dark side stacks" in guide.onRules)
         assertFalse("Light side stacks" in guide.onRules)
         assertTrue("doesn't stack" in guide.special.first().text)
-        assertTrue("Wild Draw Color 60" in guide.winning.first().text)
+        assertTrue("Wild Hunt 60" in guide.winning.first().text)
         // Nothing from the other decks: no +2, no mercy rule.
         assertFalse("+2" in guide.all())
         assertFalse("mercy" in guide.all().lowercase())

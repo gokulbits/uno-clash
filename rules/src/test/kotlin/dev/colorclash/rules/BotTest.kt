@@ -41,7 +41,7 @@ class BotTest {
     }
 
     @Test
-    fun `an easy bot never challenges and sometimes forgets UNO`() {
+    fun `an easy bot never challenges and sometimes forgets CLASH`() {
         val easy = SimpleBot(Random(1), challengeChance = 1.0, level = BotLevel.EASY)
         val normal = SimpleBot(Random(1), challengeChance = 1.0)
         val wild4 = t.wild4()
@@ -50,7 +50,7 @@ class BotTest {
         assertEquals(Action.ChallengeDrawFour(1), normal.chooseAction(hit, 1))
         assertEquals(Draw(1), easy.chooseAction(hit, 1))
 
-        // Across a spread of tables it calls UNO on some and forgets on others; the answer for a table never changes.
+        // Across a spread of tables it calls CLASH on some and forgets on others; the answer for a table never changes.
         val calls = (0 until 20).map { extra ->
             val two = t.state(listOf(t.red(FIVE), t.blue(ONE)), many(), top = t.red(NINE), discardBelow = t.filler(extra))
             val first = easy.chooseAction(two, 0)

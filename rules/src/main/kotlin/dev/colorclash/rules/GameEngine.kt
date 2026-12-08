@@ -74,13 +74,13 @@ object GameEngine {
             is Pass -> when {
                 phase !is Phase.DrewPlayable -> "Nothing to pass on"
                 !isCurrent -> "Not your turn"
-                // No Mercy makes you draw until something is playable, then play it.
+                // Mayhem makes you draw until something is playable, then play it.
                 state.rules.noMercy -> "You have to play it"
                 else -> null
             }
             is CallLastCard -> when {
                 // Like at a real table: you call it as you play your second-to-last card, not whenever.
-                !isCurrent -> "Call UNO on your turn"
+                !isCurrent -> "Call CLASH on your turn"
                 state.players[p].calledLastCard -> "Already called"
                 !oneCardAway(state, p) -> "Too many cards to call"
                 else -> null
@@ -115,7 +115,7 @@ object GameEngine {
 
     /**
      * True when one play could leave them holding a single card. Normally that means two cards, but
-     * a Discard All takes its whole color out at once, so a bigger hand can get there in one go —
+     * a Color Dump takes its whole color out at once, so a bigger hand can get there in one go —
      * and whoever holds one has to be able to call before they play it, not after.
      */
     private fun oneCardAway(state: GameState, p: Int): Boolean {
@@ -143,7 +143,7 @@ object GameEngine {
     private fun canPlayOnTurn(state: GameState, card: Card): Boolean {
         if (state.pendingDraw > 0) {
             if (!state.stacking) return false
-            // No Mercy stacks any draw card worth as much as the last one or more.
+            // Mayhem stacks any draw card worth as much as the last one or more.
             if (state.rules.noMercy) return card.face.drawCount >= state.pendingDrawValue
             // Flip does too, and a Flip in the color in play turns the table and throws the stack onward.
             if (state.rules.flip) {

@@ -81,7 +81,7 @@ class FuzzTest {
         check(s.pendingDraw >= 0) { "Negative pending draw" }
         check(s.players.all { it.score >= 0 })
         check(s.players.all { !it.knockedOut || it.hand.isEmpty() }) { "A knocked-out seat still holds cards" }
-        check(s.rules.noMercy || (s.players.none { it.knockedOut } && s.setAside.isEmpty())) { "Knockouts outside No Mercy" }
+        check(s.rules.noMercy || (s.players.none { it.knockedOut } && s.setAside.isEmpty())) { "Knockouts outside Mayhem" }
         check(s.activeSeats.isNotEmpty()) { "Everyone is out" }
 
         val phase = s.phase

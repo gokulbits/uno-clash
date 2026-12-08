@@ -152,7 +152,7 @@ class FlipTest {
 
     @Test
     fun `flip scores the side the round ended on`() {
-        // Draw One is 10 on the light side; Skip Everyone is 30 on the dark.
+        // Draw One is 10 on the light side; Sweep is 30 on the dark.
         assertEquals(10, DRAW_ONE.pointsIn(GameMode.FLIP))
         assertEquals(30, SKIP_EVERYONE.pointsIn(GameMode.FLIP))
         assertEquals(40, WILD.pointsIn(GameMode.FLIP))

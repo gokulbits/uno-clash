@@ -62,8 +62,8 @@ fun ruleGuide(settings: GameSettings): RuleGuide {
         if (rules.lastCardPenalty > 0) {
             add(
                 GuideItem(
-                    "Call UNO",
-                    "Down to two cards? Tap UNO before you play your second-to-last card. " +
+                    "Call CLASH",
+                    "Down to two cards? Tap CLASH before you play your second-to-last card. " +
                         "Forget, and anyone can catch you before the next turn: you draw ${rules.lastCardPenalty}.",
                 ),
             )
@@ -92,7 +92,7 @@ fun ruleGuide(settings: GameSettings): RuleGuide {
                         "or flip it away. The stack keeps growing until someone can't answer it.",
                 ),
             )
-            add(GuideCard(Card(-18, Face.SKIP_EVERYONE, CardColor.TEAL), "Skip Everyone", "Dark side. Everyone else misses a turn and you go again straight away."))
+            add(GuideCard(Card(-18, Face.SKIP_EVERYONE, CardColor.TEAL), "Sweep", "Dark side. Everyone else misses a turn and you go again straight away."))
             add(
                 GuideCard(
                     Card(-19, Face.FLIP, CardColor.BLUE),
@@ -104,8 +104,8 @@ fun ruleGuide(settings: GameSettings): RuleGuide {
         }
         if (noMercy) {
             add(GuideCard(Card(-4, Face.DRAW_FOUR, CardColor.YELLOW), "Draw Four", "Like a Draw Two, but 4. It has a color, so it's played like any colored card."))
-            add(GuideCard(Card(-5, Face.SKIP_EVERYONE, CardColor.RED), "Skip Everyone", "Everyone else misses a turn and you go again straight away."))
-            add(GuideCard(Card(-6, Face.DISCARD_ALL, CardColor.BLUE), "Discard All", "Throw down every other card of its color from your hand along with it."))
+            add(GuideCard(Card(-5, Face.SKIP_EVERYONE, CardColor.RED), "Sweep", "Everyone else misses a turn and you go again straight away."))
+            add(GuideCard(Card(-6, Face.DISCARD_ALL, CardColor.BLUE), "Color Dump", "Throw down every other card of its color from your hand along with it."))
         }
         add(GuideCard(Card(-7, Face.WILD, null), "Wild", "Goes on anything. You pick the color to play next."))
         if (noMercy) {
@@ -122,7 +122,7 @@ fun ruleGuide(settings: GameSettings): RuleGuide {
             add(
                 GuideCard(
                     Card(-11, Face.WILD_COLOR_ROULETTE, null),
-                    "Color Roulette",
+                    "Color Hunt",
                     "The next player names a color, then turns over cards from the deck until that color comes up. " +
                         "They keep every card turned over and miss their turn.",
                 ),
@@ -139,7 +139,7 @@ fun ruleGuide(settings: GameSettings): RuleGuide {
             add(
                 GuideCard(
                     Card(-21, Face.WILD_DRAW_COLOR, null),
-                    "Wild Draw Color",
+                    "Wild Hunt",
                     "Dark side. Pick the color. The next player turns cards over until that color comes up, keeps the lot and misses their turn.",
                 ),
             )
@@ -259,8 +259,8 @@ fun ruleGuide(settings: GameSettings): RuleGuide {
                 GuideItem(
                     "Scoring",
                     "The round winner scores the cards left in everyone else's hands, counting the side that was face up: " +
-                        "numbers their number, Draw One 10, other colored cards 20, Skip Everyone 30, " +
-                        "Wild 40, Wild Draw Two 50 and Wild Draw Color 60.",
+                        "numbers their number, Draw One 10, other colored cards 20, Sweep 30, " +
+                        "Wild 40, Wild Draw Two 50 and Wild Hunt 60.",
                 )
             } else {
                 GuideItem(
@@ -289,8 +289,8 @@ fun ruleGuide(settings: GameSettings): RuleGuide {
 
     return RuleGuide(
         mode = when (rules.mode) {
-            GameMode.NO_MERCY -> "No Mercy"
-            GameMode.FLIP -> "Flip"
+            GameMode.NO_MERCY -> "Mayhem"
+            GameMode.FLIP -> "Flipside"
             GameMode.CLASSIC -> "Classic"
         },
         goal = when (rules.mode) {

@@ -14,7 +14,7 @@ sealed interface GameEvent {
     data class Drew(val player: Int, val cards: List<Card>, val reason: DrawReason) : GameEvent
     data class Skipped(val player: Int) : GameEvent
 
-    /** A Skip Everyone: [player] goes again. */
+    /** A Sweep: [player] goes again. */
     data class EveryoneSkipped(val player: Int) : GameEvent
     data class Reversed(val direction: Direction) : GameEvent
 
@@ -24,10 +24,10 @@ sealed interface GameEvent {
      */
     data class SideFlipped(val side: Side, val top: Card, val bounced: Int = 0) : GameEvent
 
-    /** A Discard All: [cards] went onto the pile under it. */
+    /** A Color Dump: [cards] went onto the pile under it. */
     data class DiscardedAll(val player: Int, val color: CardColor, val cards: List<Card>) : GameEvent
 
-    /** A Color Roulette: [player] named [color] and is about to be dealt everything turned over. */
+    /** A Color Hunt: [player] named [color] and is about to be dealt everything turned over. */
     data class ColorRoulette(val player: Int, val color: CardColor, val cards: Int) : GameEvent
 
     /** The mercy rule: [player] is out of the round holding [cards] cards. */
