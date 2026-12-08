@@ -119,7 +119,7 @@ class NoMercyTest {
     }
 
     @Test
-    fun `skip everyone comes straight back round to you`() {
+    fun `sweep comes straight back round to you`() {
         val skipAll = t.red(SKIP_EVERYONE)
         val (after, events) = t.state(listOf(skipAll) + spare(), spare(), spare(), top = t.red(NINE), rules = rules)
             .act(PlayCard(0, skipAll.id))
@@ -177,7 +177,7 @@ class NoMercyTest {
     }
 
     @Test
-    fun `color roulette makes the next player name a color and eat the pile`() {
+    fun `color hunt makes the next player name a color and eat the pile`() {
         val card = t.card(WILD_COLOR_ROULETTE)
         val mid = t.state(
             listOf(card) + spare(), spare(), spare(),
@@ -273,7 +273,7 @@ class NoMercyTest {
         assertEquals(2, mid.act(SwapWith(0, 2)).state.hand(0).size)
     }
 
-    // What No Mercy turns off
+    // What Mayhem turns off
 
     @Test
     fun `no mercy makes you draw till playable and then play it`() {

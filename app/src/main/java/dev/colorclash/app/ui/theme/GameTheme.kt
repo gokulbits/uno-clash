@@ -97,7 +97,7 @@ object GameTheme {
     val cardBackOvalDeep = Color(0xFFD0183A)
     val cardBackInk = Color(0xFF5A0016)
 
-    // The UNO buzzer: a glossy red dome on a dark rim.
+    // The CLASH buzzer: a glossy red dome on a dark rim.
     val buzzerShine = Color(0xFFFF6B82)
     val buzzerPressed = Color(0xFFC01836)
     val buzzerDeep = Color(0xFF8E0A22)

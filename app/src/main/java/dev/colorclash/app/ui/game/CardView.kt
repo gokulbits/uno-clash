@@ -112,7 +112,7 @@ private class FaceCache(
     val tint: Tint,
     val paper: Brush,
     val body: Brush,
-    /** The oval's gloss. Null for a wild, which gets four quadrants instead. */
+    /** The medallion's gloss. Null for a wild, which gets four quadrants instead. */
     val shine: Brush?,
     val big: TextLayoutResult?,
     val corner: TextLayoutResult?,
@@ -125,7 +125,7 @@ private class FaceCache(
     val quadrants: List<Color>,
     /** The little cards in the middle of a +2 or +4. */
     val fills: List<Color>,
-    /** The dark side's color ring around the oval, and the halo its marks are cut out of. Null on the light side. */
+    /** The dark side's color ring around the medallion, and the halo its marks are cut out of. Null on the light side. */
     val rim: Color? = null,
 )
 
@@ -159,17 +159,17 @@ private fun CacheDrawScope.faceCache(card: Card, dimmed: Boolean, measurer: Text
         center = Offset(inset + (w - inset * 2) * 0.3f, inset + (size.height - inset * 2) * 0.22f),
         radius = w * 1.25f,
     )
-    val oval = ovalBounds()
+    val disc = medallionBounds()
     val shine = when {
         card.isWild -> null
         dark -> Brush.radialGradient(
             listOf(tint(GameTheme.darkCardOval), tint(GameTheme.darkCardOvalEdge)),
-            center = oval.topLeft + Offset(oval.width * 0.42f, oval.height * 0.36f),
+            center = disc.topLeft + Offset(disc.width * 0.42f, disc.height * 0.36f),
             radius = w * 0.62f,
         )
         else -> Brush.radialGradient(
             listOf(tint(GameTheme.cardPaper), tint(GameTheme.cardOvalEdge)),
-            center = oval.topLeft + Offset(oval.width * 0.42f, oval.height * 0.36f),
+            center = disc.topLeft + Offset(disc.width * 0.42f, disc.height * 0.36f),
             radius = w * 0.62f,
         )
     }
@@ -226,7 +226,7 @@ private class BackCache(
 private fun CacheDrawScope.backCache(style: CardBackStyle, measurer: TextMeasurer): BackCache {
     val w = size.width
     val inset = w * INSET
-    val oval = ovalBounds()
+    val disc = medallionBounds()
     return BackCache(
         words = BACK_WORDS.map { measurer.label(it, 0.17f * w, this) },
         paper = Brush.verticalGradient(listOf(GameTheme.cardPaper, GameTheme.cardPaperEdge)),
@@ -237,7 +237,7 @@ private fun CacheDrawScope.backCache(style: CardBackStyle, measurer: TextMeasure
         ),
         glow = Brush.radialGradient(
             listOf(style.oval, style.ovalDeep),
-            center = oval.topLeft + Offset(oval.width * 0.4f, oval.height * 0.35f),
+            center = disc.topLeft + Offset(disc.width * 0.4f, disc.height * 0.35f),
             radius = w * 0.65f,
         ),
         clip = if (style.pattern == BackPattern.PLAIN) {
@@ -249,10 +249,10 @@ private fun CacheDrawScope.backCache(style: CardBackStyle, measurer: TextMeasure
     )
 }
 
-/** The tilted oval, in the card's own coordinates. Same maths in the cache block and in the draw. */
-private fun CacheDrawScope.ovalBounds(): Rect {
-    val ovalSize = Size(size.width * OVAL_RX * 2, size.width * OVAL_RY * 2)
-    return Rect(Offset((size.width - ovalSize.width) / 2, (size.height - ovalSize.height) / 2), ovalSize)
+/** The round medallion in the middle, in the card's own coordinates. Same maths in the cache block and in the draw. */
+private fun CacheDrawScope.medallionBounds(): Rect {
+    val d = size.width * MEDALLION_R * 2
+    return Rect(Offset((size.width - d) / 2, (size.height - d) / 2), Size(d, d))
 }
 
 /**
@@ -294,11 +294,10 @@ fun HandFan(count: Int, modifier: Modifier = Modifier, facing: List<CardSide> = 
                 val fill = shown?.let { GameTheme.cardColor(it) } ?: body
                 drawRoundRect(fill, innerTopLeft, innerSize, CornerRadius(cw * 0.08f))
                 when {
-                    show == null -> rotate(OVAL_TILT, pivot = cardCenter) {
-                        val ovalSize = Size(cw * 0.6f, cw * 0.96f)
-                        val ovalTopLeft = cardCenter - Offset(ovalSize.width / 2, ovalSize.height / 2)
-                        drawOval(oval, ovalTopLeft, ovalSize)
-                        drawOval(GameTheme.cardPaper, ovalTopLeft, ovalSize, style = Stroke(cw * 0.035f))
+                    show == null -> {
+                        val r = cw * MEDALLION_R
+                        drawCircle(oval, r, cardCenter)
+                        drawCircle(GameTheme.cardPaper, r, cardCenter, style = Stroke(cw * 0.035f))
                     }
                     // A wild has no color of its own, so it keeps the four-way mark it wears on the card.
                     shown == null -> {
@@ -381,15 +380,13 @@ private fun DrawScope.drawPaperAndBody(paper: Brush, body: Brush) {
     )
 }
 
-/** The tilted oval's frame: everything drawn inside [block] is in the oval's rotated space. */
-private inline fun DrawScope.inOval(block: DrawScope.(topLeft: Offset, size: Size) -> Unit) {
-    val w = size.width
-    val ovalSize = Size(w * OVAL_RX * 2, w * OVAL_RY * 2)
-    val topLeft = Offset((size.width - ovalSize.width) / 2, (size.height - ovalSize.height) / 2)
-    rotate(OVAL_TILT, pivot = center) { block(topLeft, ovalSize) }
+/** The medallion's bounds: an upright circle in the middle of the card. */
+private inline fun DrawScope.inMedallion(block: DrawScope.(topLeft: Offset, size: Size) -> Unit) {
+    val d = size.width * MEDALLION_R * 2
+    block(Offset((size.width - d) / 2, (size.height - d) / 2), Size(d, d))
 }
 
-private fun DrawScope.drawOvalShadow(topLeft: Offset, ovalSize: Size, alpha: Float) {
+private fun DrawScope.drawMedallionShadow(topLeft: Offset, ovalSize: Size, alpha: Float) {
     drawOval(GameTheme.shadow.copy(alpha = alpha), topLeft = topLeft + Offset(size.width * 0.014f, size.width * 0.026f), size = ovalSize)
 }
 
@@ -404,14 +401,14 @@ private fun DrawScope.drawFace(card: Card, face: FaceCache, shapes: Boolean) {
     drawPaperAndBody(face.paper, face.body)
 
     val shine = face.shine
-    inOval { topLeft, ovalSize ->
-        drawOvalShadow(topLeft, ovalSize, 0.22f)
+    inMedallion { topLeft, ovalSize ->
+        drawMedallionShadow(topLeft, ovalSize, 0.22f)
         if (shine == null) {
             drawQuadrants(topLeft, ovalSize, face.quadrants)
             drawOval(face.white, topLeft, ovalSize, style = Stroke(w * 0.03f))
         } else {
             drawOval(shine, topLeft, ovalSize)
-            // The dark side's oval is nearly black, so the color becomes a ring around it.
+            // The dark side's medallion is nearly black, so the color becomes a ring around it.
             face.rim?.let { drawOval(it, topLeft, ovalSize, style = Stroke(w * 0.032f)) }
         }
     }
@@ -440,13 +437,13 @@ private fun DrawScope.drawFace(card: Card, face: FaceCache, shapes: Boolean) {
             }
             wildPip(mid + Offset(0f, w * 0.21f), w * 0.13f, face.quadrants, face.white, face.cornerShade)
         }
-        // White over the rainbow oval, like the corner marks: the card's own ink would vanish into it.
+        // White over the rainbow medallion, like the corner marks: the card's own ink would vanish into it.
         Face.WILD_REVERSE_DRAW_FOUR ->
             outlined(w, face.cornerShade, face.white, mid, w * 0.014f) { c, color, grow -> reverseIcon(c, w * 0.22f, color, grow) }
         Face.WILD_COLOR_ROULETTE -> rouletteIcon(mid, w * 0.19f, face.quadrants, face.white, face.cornerShade)
         Face.WILD_SWAP_HANDS ->
             outlined(w, face.cornerShade, face.white, mid, w * 0.014f) { c, color, grow -> swapIcon(c, w * 0.22f, color, grow) }
-        Face.WILD -> Unit // the oval says it all
+        Face.WILD -> Unit // the medallion says it all
         Face.WILD_DRAW_SIX, Face.WILD_DRAW_TEN -> face.big?.let {
             drawLabel(it, mid, face.white, face.cornerShade, w, outline = face.cornerShade, outlineWidth = w * 0.05f)
         }
@@ -459,7 +456,7 @@ private fun DrawScope.drawFace(card: Card, face: FaceCache, shapes: Boolean) {
         }
     }
 
-    // The oval leans away from these two corners, so the marks never run into it.
+    // The medallion is small enough to clear these two corners and the color shapes under them.
     val corner = face.corner
     val outline = w * 0.045f
     face.corners.forEachIndexed { i, at ->
@@ -561,15 +558,13 @@ private fun DrawScope.drawBack(back: BackCache, style: CardBackStyle) {
     val w = size.width
     drawPaperAndBody(back.paper, back.body)
     back.clip?.let { drawPattern(style.pattern, it, back.scratch) }
-    inOval { topLeft, ovalSize ->
-        drawOvalShadow(topLeft, ovalSize, 0.3f)
+    inMedallion { topLeft, ovalSize ->
+        drawMedallionShadow(topLeft, ovalSize, 0.3f)
         drawOval(back.glow, topLeft, ovalSize)
         drawOval(GameTheme.cardPaper, topLeft, ovalSize, style = Stroke(w * 0.025f))
     }
-    rotate(-18f, pivot = center) {
-        drawLabel(back.words[0], center - Offset(0f, w * 0.1f), GameTheme.cardPaper, style.ink, w * 0.6f)
-        drawLabel(back.words[1], center + Offset(0f, w * 0.1f), style.accent, style.ink, w * 0.6f)
-    }
+    drawLabel(back.words[0], center - Offset(0f, w * 0.1f), GameTheme.cardPaper, style.ink, w * 0.6f)
+    drawLabel(back.words[1], center + Offset(0f, w * 0.1f), style.accent, style.ink, w * 0.6f)
 }
 
 /** A faint repeating pattern over a card back's body, kept inside its rounded edge. */
@@ -705,14 +700,14 @@ private fun DrawScope.skipIcon(c: Offset, r: Float, ink: Color, grow: Float) {
     drawLine(ink, Offset(c.x - d, c.y + d), Offset(c.x + d, c.y - d), sw + grow * 2)
 }
 
-/** Skip Everyone: the no-entry sign with a little one either side, so it reads as all of them. */
+/** Sweep: the no-entry sign with a little one either side, so it reads as all of them. */
 private fun DrawScope.skipEveryoneIcon(c: Offset, r: Float, ink: Color, grow: Float) {
     skipIcon(c - Offset(r * 1.45f, 0f), r * 0.52f, ink, grow * 0.6f)
     skipIcon(c + Offset(r * 1.45f, 0f), r * 0.52f, ink, grow * 0.6f)
     skipIcon(c, r, ink, grow)
 }
 
-/** Discard All: the cards above it are on their way to the pile. */
+/** Color Dump: the cards above it are on their way to the pile. */
 private fun DrawScope.downArrow(c: Offset, r: Float, ink: Color, grow: Float) {
     val sw = r * 0.5f
     val head = r * 0.85f
@@ -727,7 +722,7 @@ private fun DrawScope.downArrow(c: Offset, r: Float, ink: Color, grow: Float) {
     drawPath(tip, ink, style = Stroke(sw * 0.3f + grow * 2, join = StrokeJoin.Round))
 }
 
-/** Color Roulette: a little four-color wheel with a pointer over it. */
+/** Color Hunt: a little four-color wheel with a pointer over it. */
 private fun DrawScope.rouletteIcon(c: Offset, r: Float, quadrants: List<Color>, white: Color, edge: Color) {
     val w = size.width
     drawCircle(edge.copy(alpha = 0.45f), r, c + Offset(w * 0.02f, w * 0.03f))
@@ -849,7 +844,7 @@ private fun DrawScope.miniCards(fills: List<Color>, shade: Color, white: Color) 
     val mw = w * 0.2f
     val mh = mw * CARD_ASPECT
     val n = fills.size
-    // Five lean tighter than four, so the fan stays inside the oval.
+    // Five lean tighter than four, so the fan stays inside the medallion.
     val spread = if (n >= 5) w * 0.072f else w * 0.094f
     val turn = if (n >= 5) 11f else 14f
     fills.forEachIndexed { i, fill ->
@@ -864,7 +859,7 @@ private fun DrawScope.miniCards(fills: List<Color>, shade: Color, white: Color) 
             val radius = CornerRadius(w * 0.035f)
             val edge = w * 0.012f
             drawRoundRect(shade.copy(alpha = 0.45f), topLeft + Offset(w * 0.015f, w * 0.022f), Size(mw, mh), radius)
-            // A dark rim outside the white border, so the cards stand out from the white oval.
+            // A dark rim outside the white border, so the cards stand out from the white medallion.
             drawRoundRect(shade, topLeft - Offset(edge, edge), Size(mw + edge * 2, mh + edge * 2), CornerRadius(radius.x + edge))
             drawRoundRect(fill, topLeft, Size(mw, mh), radius)
             drawRoundRect(white, topLeft, Size(mw, mh), radius, style = Stroke(w * 0.018f))
@@ -885,10 +880,8 @@ private val FAN_WIDTH = 76.dp
 private val FAN_HEIGHT = 40.dp
 private const val CORNER = 0.11f
 private const val INSET = 0.055f
-private const val OVAL_RX = 0.34f
-private const val OVAL_RY = 0.54f
-/** Leans the oval's top to the right, clear of the top-left and bottom-right corner marks. */
-private const val OVAL_TILT = 28f
+/** The middle medallion's radius as a fraction of card width: just clear of the corner marks and color shapes. */
+private const val MEDALLION_R = 0.36f
 private const val CAP_HEIGHT = 0.71f
 private const val SQRT_HALF = 0.70710677f
 private const val DEG = 0.017453292f

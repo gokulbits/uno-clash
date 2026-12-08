@@ -10,7 +10,7 @@ data class Player(
     val hand: List<Card>,
     val score: Int = 0,
     val calledLastCard: Boolean = false,
-    /** No Mercy: hit the mercy limit and you're out until the next round. */
+    /** Mayhem: hit the mercy limit and you're out until the next round. */
     val knockedOut: Boolean = false,
 )
 

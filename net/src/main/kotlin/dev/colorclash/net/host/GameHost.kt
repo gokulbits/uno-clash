@@ -462,7 +462,7 @@ class GameHost(
             turnClock = null
             return
         }
-        // Keep the deadline while it's still the same decision, e.g. someone else calling "UNO".
+        // Keep the deadline while it's still the same decision, e.g. someone else calling "CLASH".
         val clock = turnClock?.takeIf { it.seat == state.current && it.phase == state.phase && it.round == state.round }
             ?: TurnClock(state.current, state.phase, state.round, TimeSource.Monotonic.markNow() + seconds.seconds)
         turnClock = clock

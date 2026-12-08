@@ -18,7 +18,7 @@ Every `.wav` in `app/src/main/res/raw/` is synthesized by [`tools/sfx/generate_s
 | `sfx_skip.wav` | Skip |
 | `sfx_reverse.wav` | Reverse |
 | `sfx_wild.wav` | Wild color chosen |
-| `sfx_last_card.wav` | "UNO!" called |
+| `sfx_last_card.wav` | "CLASH!" called |
 | `sfx_penalty.wav` | Caught, challenge outcome |
 | `sfx_win.wav` | You won the round |
 | `sfx_lose.wav` | Someone else won the round |
@@ -59,7 +59,7 @@ python tools/sfx/generate_sounds.py
 ### Announcer voice
 
 The `vo_*.mp3` call-outs ("Skip!", "Draw seven!", "Dark side!" and the rest) are spoken by a Microsoft
-neural voice (`en-US-GuyNeural`) through Edge's free read-aloud service, recorded once by
+neural voice (`en-US-AvaNeural`) through Edge's free read-aloud service, recorded once by
 [`tools/voice/generate_voice.py`](tools/voice/generate_voice.py) with the `edge-tts` package. The game
 plays the files offline. They're **not covered by the CC0 above**; they're fine for this private project
 and would need another look before anything was published. The script also trims the silence the service

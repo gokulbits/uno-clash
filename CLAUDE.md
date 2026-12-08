@@ -9,11 +9,15 @@ project, never published. See README.md for the player-facing overview.
   is the single source of truth; `validate` decides legality and `legalActions` is just `validate` over
   candidates, so the UI and host can't disagree. `Transition` is a mutable scratch copy used inside one
   reduce call only. Randomness only through `Rng` (state stored in `GameState.rngState`).
-- `RuleSet.mode` picks Classic or No Mercy. No Mercy brings its own deck (`Deck.forMode`, 168 cards) and
+- `RuleSet.mode` picks Classic or Mayhem. Mayhem brings its own deck (`Deck.forMode`, 168 cards) and
   forces most house rules, so the engine reads the derived accessors (`stacking`, `swaps`, `drawsUntilPlayable`,
   `canChallenge`, `powerFinish`) and never the raw toggles — that way flipping back to Classic restores what
   the host had set. A knocked-out seat keeps `knockedOut = true` with an empty hand and its cards in
   `GameState.setAside` until the next reshuffle; `seatAfter` steps over it, so nothing else has to know.
+- Names players see stay clear of trademarks: the last-card call is CLASH, the modes are Classic, Mayhem
+  and Flipside, and the special cards are Sweep, Color Dump, Color Hunt and Wild Hunt. The code and the wire
+  format keep the old identifiers (`GameMode.NO_MERCY`, `Face.WILD_COLOR_ROULETTE`, `@SerialName("roulette")`)
+  so phones on older builds still decode each other; don't rename those without bumping `PROTOCOL_VERSION`.
 - Flip (112 two-sided cards) stacks depending on the side: the dark side always does, the light side
   only with the host's toggle. So the engine asks `GameState.stacking` (`rules.stackingOn(side)`), never
   `rules.stacking`. A Flip in the color in play answers a stack and bounces it onto the next player.
@@ -94,6 +98,6 @@ python tools/voice/generate_voice.py     # re-record announcer clips (needs edge
 
 ## Status
 
-All six phases are done, plus the No Mercy mode. Remaining risk is real-device behaviour; work from
-`docs/DEVICE_TESTING.md` results. No Mercy has not been played on phones yet: the 168-card deck means much
+All six phases are done, plus the Mayhem mode. Remaining risk is real-device behaviour; work from
+`docs/DEVICE_TESTING.md` results. Mayhem has not been played on phones yet: the 168-card deck means much
 bigger hands, so check the hand strip and the seat fans at 25 cards.

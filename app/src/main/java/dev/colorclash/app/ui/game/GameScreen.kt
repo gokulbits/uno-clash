@@ -285,7 +285,7 @@ private fun GameTable(
 
         // Always shown and always the same, so it never hints when to press it. Out of turn it does nothing.
         if (!roundOver) {
-            UnoBuzzer(
+            ClashBuzzer(
                 onPress = { if (controls.canCallLastCard) onIntent(PlayerIntent.CallLastCard) },
                 // Docked at the right end of your row, centred on it.
                 modifier = Modifier
@@ -480,7 +480,7 @@ private fun OpponentSeat(
                     .clickable(role = Role.Button, onClick = onCatch),
                 style = MaterialTheme.typography.labelMedium,
             )
-            seat.cardCount == 1 && seat.calledLastCard -> Tag("UNO", GameTheme.highlight)
+            seat.cardCount == 1 && seat.calledLastCard -> Tag("CLASH", GameTheme.highlight)
         }
     }
 }
@@ -624,7 +624,7 @@ private fun YouRow(view: PlayerView, log: List<String>, onTick: () -> Unit, onLo
     val you = view.seats[view.you]
     val yourTurn = view.isYourTurn && view.phase.isLive()
     Row(
-        // Kept clear of the UNO buzzer, which docks at its right end.
+        // Kept clear of the CLASH buzzer, which docks at its right end.
         Modifier.fillMaxWidth().height(YOU_ROW_HEIGHT).padding(start = 12.dp, end = BUZZER_SIZE + 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -925,9 +925,9 @@ fun TurnRing(
     }
 }
 
-/** The UNO call as an arcade buzzer that sinks into its base when pressed. */
+/** The CLASH call as an arcade buzzer that sinks into its base when pressed. */
 @Composable
-private fun UnoBuzzer(onPress: () -> Unit, modifier: Modifier) {
+private fun ClashBuzzer(onPress: () -> Unit, modifier: Modifier) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val sink by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessHigh), label = "sink")
@@ -974,10 +974,11 @@ private fun UnoBuzzer(onPress: () -> Unit, modifier: Modifier) {
             }
         }
         Text(
-            "UNO!",
+            "CLASH!",
             Modifier.graphicsLayer { translationY = BUZZER_SIZE.toPx() * (-0.07f + 0.05f * sink) },
             color = GameTheme.text,
-            fontSize = (BUZZER_SIZE.value * 0.22f).sp,
+            // Six letters across the dome, so a size smaller than a short word would get.
+            fontSize = (BUZZER_SIZE.value * 0.17f).sp,
             fontWeight = FontWeight.Black,
             fontFamily = GameTheme.displayFont,
             style = TextStyle(shadow = Shadow(GameTheme.shadow.copy(alpha = 0.4f), Offset(2f, 3f), blurRadius = 3f)),

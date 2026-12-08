@@ -26,7 +26,7 @@ enum class Face(val number: Int? = null, val drawCount: Int = 0) {
     // Flip only. Draw One and Flip are light-side cards, Draw Five is dark-side.
     DRAW_ONE(drawCount = 1), DRAW_FIVE(drawCount = 5), FLIP,
 
-    // No Mercy only.
+    // Mayhem only.
     DRAW_FOUR(drawCount = 4), SKIP_EVERYONE, DISCARD_ALL,
 
     WILD, WILD_DRAW_FOUR(drawCount = 4),
@@ -37,7 +37,7 @@ enum class Face(val number: Int? = null, val drawCount: Int = 0) {
     // Flip only. The dark side's wild makes you draw until a named color turns up.
     WILD_DRAW_TWO(drawCount = 2), WILD_DRAW_COLOR,
 
-    // No Mercy only.
+    // Mayhem only.
     WILD_REVERSE_DRAW_FOUR(drawCount = 4), WILD_DRAW_SIX(drawCount = 6), WILD_DRAW_TEN(drawCount = 10),
     WILD_COLOR_ROULETTE;
 
@@ -155,7 +155,7 @@ object Deck {
     private fun lightFaces(): List<CardBack> =
         flipSide(CardColor.light, listOf(Face.DRAW_ONE, Face.REVERSE, Face.SKIP, Face.FLIP), listOf(Face.WILD, Face.WILD_DRAW_TWO))
 
-    /** The same shape in pink, teal, orange and purple, with Draw Five, Skip Everyone and Wild Draw Color. */
+    /** The same shape in pink, teal, orange and purple, with Draw Five, Sweep and Wild Hunt. */
     private fun darkFaces(): List<CardBack> =
         flipSide(CardColor.dark, listOf(Face.DRAW_FIVE, Face.REVERSE, Face.SKIP_EVERYONE, Face.FLIP), listOf(Face.WILD, Face.WILD_DRAW_COLOR))
 

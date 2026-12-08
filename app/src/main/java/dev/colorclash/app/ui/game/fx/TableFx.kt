@@ -297,7 +297,7 @@ class TableFx {
             val pan = seatOf(event)?.let(::panFor) ?: 0f
             val callout = announcementFor(event, view, update.events)
             val seatStamps = seatStampsFor(event, view.you)
-            // A played card is called out as it lands; a picked color or an UNO call straight away.
+            // A played card is called out as it lands; a picked color or a CLASH call straight away.
             if (event !is EventView.CardPlayed) callout?.let { announce(it, feedback) }
             // Stamps land first; the event's own animation (cards flying to the victim) starts as they hit.
             val stamped = seatStamps.isNotEmpty()
@@ -376,7 +376,7 @@ class TableFx {
             }
             is EventView.Skipped -> Unit // its stamp is the whole effect
             is EventView.EveryoneSkipped -> {
-                flash(Anchor.DiscardPile, "Skip everyone!", GameTheme.red)
+                flash(Anchor.DiscardPile, "Sweep!", GameTheme.red)
                 shakeTable()
             }
             is EventView.DiscardedAll -> {
@@ -396,7 +396,7 @@ class TableFx {
             }
             is EventView.SideFlipped -> turnTableOver(event, view)
             is EventView.WildColorChosen -> burst(Anchor.DiscardPile, GameTheme.cardColor(event.color))
-            is EventView.LastCardCalled -> flash(Anchor.Seat(event.player), "UNO!", GameTheme.yellow)
+            is EventView.LastCardCalled -> flash(Anchor.Seat(event.player), "CLASH!", GameTheme.yellow)
             is EventView.PenaltyApplied -> coroutineScope {
                 launch { flash(Anchor.Seat(event.player), "+${event.cards}", GameTheme.red) }
                 if (event.player == view.you) launch { glowRed() }

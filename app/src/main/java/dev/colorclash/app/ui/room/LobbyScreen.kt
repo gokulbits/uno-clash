@@ -375,11 +375,11 @@ private fun RulesPanel(settings: GameSettings, editable: Boolean, onChange: (Gam
     val rules = settings.rules
     val noMercy = rules.noMercy
     val flip = rules.flip
-    // No Mercy decides these itself; the Flip deck has no card for 7-0 or the swap.
+    // Mayhem decides these itself; the Flip deck has no card for 7-0 or the swap.
     val houseRules = editable && !noMercy && !flip
     val drawRules = editable && !noMercy
     fun update(block: RuleSet.() -> RuleSet) = onChange(settings.copy(rules = rules.block()))
-    // No Mercy brings its own rules, so the ones it decides are shown on and locked.
+    // Mayhem brings its own rules, so the ones it decides are shown on and locked.
     val toggles = listOf(
         RuleToggle(
             if (flip) "Light side stacks" else "Stack draws",
@@ -411,11 +411,11 @@ private fun RulesPanel(settings: GameSettings, editable: Boolean, onChange: (Gam
         HintText(
             when (rules.mode) {
                 GameMode.NO_MERCY ->
-                    "168 cards with +4, +6, +10, Skip Everyone, Discard All and Color Roulette. " +
+                    "168 cards with +4, +6, +10, Sweep, Color Dump and Color Hunt. " +
                         "Reach ${rules.mercyLimit} cards and you're out of the round; the winner gets ${rules.knockoutBonus} for each."
                 GameMode.FLIP ->
                     "112 double-sided cards. A Flip card turns every hand and both piles over to their other side: " +
-                        "new colors, and harder cards on the dark one — +5s that stack, Skip Everyone and a wild that draws until your " +
+                        "new colors, and harder cards on the dark one — +5s that stack, Sweep and a wild that draws until your " +
                         "color shows. Facing a stack? Flip it onto the next player."
                 GameMode.CLASSIC ->
                     "The 108-card game. Match by color or number, first to empty their hand wins the round."
@@ -467,13 +467,13 @@ private class RuleToggle(
 )
 
 private fun modeLabel(mode: GameMode) = when (mode) {
-    GameMode.NO_MERCY -> "No Mercy"
-    GameMode.FLIP -> "Flip"
+    GameMode.NO_MERCY -> "Mayhem"
+    GameMode.FLIP -> "Flipside"
     GameMode.CLASSIC -> "Classic"
 }
 
 /**
- * A No Mercy round pays out about five times a Classic one — hands run to the mercy limit and every
+ * A Mayhem round pays out about five times a Classic one — hands run to the mercy limit and every
  * knockout is worth 250 — so it plays to bigger numbers. At six players 1000 is a round or two and
  * [NO_MERCY_TARGET] is the one that gives a game the shape Classic has.
  */
