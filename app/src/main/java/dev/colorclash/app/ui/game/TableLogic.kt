@@ -9,9 +9,8 @@ import dev.colorclash.rules.Direction
 import dev.colorclash.rules.DrawReason
 import dev.colorclash.rules.Face
 import dev.colorclash.rules.Side
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlin.math.min
+import kotlin.math.sqrt
 
 /** What the table should offer right now. Pure, so it's tested without a device. */
 data class TableControls(
@@ -73,20 +72,32 @@ fun opponentOrder(view: PlayerView): List<Int> {
     return (1 until n).map { (view.you + it) % n }
 }
 
-/** Where [count] opponents sit on an arc across the top, as fractions of width and height. */
+/**
+ * Where [count] opponents sit on an arc across the top. x is a fraction of the room the seats'
+ * centres can move in (0 is flush left, 1 flush right); y is a fraction of the room they can move
+ * down in, and the outer seats go past 1 to sit down the sides of the table. Seats are spaced
+ * evenly across, not by angle: by angle the outer pairs bunched up and overlapped.
+ */
 fun arcPositions(count: Int): List<Pair<Float, Float>> {
     if (count <= 0) return emptyList()
-    if (count == 1) return listOf(0.5f to 0.15f)
-    val start = 160.0
-    val end = 20.0
+    if (count == 1) return listOf(0.5f to ARC_TOP)
+    val widest = 0.5 / 0.53
+    val edge = 1 - sqrt(1 - widest * widest)
     return List(count) { i ->
-        val degrees = start - i * (start - end) / (count - 1)
-        val radians = degrees * PI / 180
-        val x = 0.5 + 0.39 * cos(radians)
-        val y = 0.95 - 0.8 * sin(radians)
-        x.toFloat() to y.toFloat()
+        val x = i / (count - 1.0)
+        val across = (x - 0.5) / 0.53
+        // 0 in the middle, 1 at the ends, curving down hardest near the edges.
+        val bend = (1 - sqrt(1 - across * across)) / edge
+        x.toFloat() to (ARC_TOP + ARC_DROP * bend).toFloat()
     }
 }
+
+private const val ARC_TOP = 0.15f
+private const val ARC_DROP = 1.1f
+
+/** A seat is [widest] across unless [count] of them, [gap] apart, won't fit in [available]. */
+fun seatWidth(count: Int, available: Float, widest: Float, gap: Float = 4f): Float =
+    if (count <= 0) widest else min(widest, available / count - gap)
 
 /** By color then face, or face first when [byNumber]. Wilds go last either way. */
 fun sortHand(hand: List<Card>, byNumber: Boolean = false): List<Card> {
