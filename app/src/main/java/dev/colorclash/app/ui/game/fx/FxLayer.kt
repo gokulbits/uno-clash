@@ -54,6 +54,7 @@ import dev.colorclash.app.ui.game.TABLE_CARD_WIDTH
 import dev.colorclash.app.ui.theme.GameTheme
 import dev.colorclash.rules.Side
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -109,8 +110,9 @@ private fun FlightView(flight: Flight) {
                 val pos = flight.from * (inv * inv) + control * (2 * inv * p) + to * (p * p)
                 translationX = pos.x - halfW
                 translationY = pos.y - halfH
-                rotationZ = mix(flight.fromRotation, flight.toRotation, p)
                 val height = sin(p * PI).toFloat()
+                // A twirl that peaks mid-air and unwinds by the landing, so it still lands square on its tilt.
+                rotationZ = mix(flight.fromRotation, flight.toRotation, p) + flight.spin * height
                 val s = mix(flight.fromScale, flight.toScale, p) * (1 + 0.1f * height)
                 scaleX = s
                 scaleY = s
@@ -464,20 +466,25 @@ private fun Confetti(trigger: Int, big: Boolean) {
     val gravity = with(density) { 900.dp.toPx() }
     val speed = with(density) { 1.dp.toPx() }
     val piece = with(density) { 9.dp.toPx() }
+    val flutter = with(density) { 14.dp.toPx() }
     Canvas(Modifier.fillMaxSize()) {
         val t = elapsed.longValue / 1_000_000_000f
+        // The last half second fades out rather than the stragglers blinking off.
+        val fade = ((CONFETTI_SECONDS - t) / 0.5f).coerceIn(0f, 1f)
         particles.forEach { p ->
-            val x = p.x0 * size.width + p.vx * speed * t
+            // Paper sways side to side as it falls, and turns edge-on now and then.
+            val x = p.x0 * size.width + p.vx * speed * t + flutter * sin(t * 5f + p.phase) * (1f - p.weight)
             val y = -piece + p.vy * speed * t + 0.5f * gravity * p.weight * t * t
             if (y > size.height) return@forEach
+            val width = piece * (0.25f + 0.75f * abs(cos(t * 8f + p.phase)))
             rotate(p.spin * t * 360f, pivot = Offset(x, y)) {
-                drawRect(p.color, topLeft = Offset(x, y), size = Size(piece, piece * 0.55f))
+                drawRect(p.color, topLeft = Offset(x, y), size = Size(width, piece * 0.55f), alpha = fade)
             }
         }
     }
 }
 
-private class Particle(val x0: Float, val vx: Float, val vy: Float, val weight: Float, val spin: Float, val color: Color) {
+private class Particle(val x0: Float, val vx: Float, val vy: Float, val weight: Float, val spin: Float, val color: Color, val phase: Float) {
     companion object {
         fun random(r: Random) = Particle(
             x0 = r.nextFloat(),
@@ -486,6 +493,7 @@ private class Particle(val x0: Float, val vx: Float, val vy: Float, val weight: 
             weight = 0.35f + r.nextFloat() * 0.4f,
             spin = r.nextFloat() * 2f - 1f,
             color = GameTheme.cardColors[r.nextInt(GameTheme.cardColors.size)],
+            phase = r.nextFloat() * 6.28f,
         )
     }
 }
@@ -508,3 +516,4 @@ private const val STAMP_IMPACT = 0.15f
 private const val SPARKS = 6
 private const val MAX_CONFETTI = 120
 private const val CONFETTI_NANOS = 3_200_000_000L
+private const val CONFETTI_SECONDS = CONFETTI_NANOS / 1_000_000_000f

@@ -91,6 +91,8 @@ class Flight(
     val toRotation: Float,
     val flips: Boolean,
     val fadesOut: Boolean,
+    /** Extra degrees of spin at the top of the arc, gone again by the landing. */
+    val spin: Float = 0f,
 ) {
     val progress = Animatable(0f)
 }
@@ -159,6 +161,11 @@ class TableFx {
     val reactions = mutableStateListOf<ReactionFx>()
 
     val arrowSpin = Animatable(0f)
+    /** A reshuffle: the deck's cards fan out and snap back together, 0 at rest. */
+    val riffle = Animatable(0f)
+    /** True only while [riffle] moves, so the deck can show its spare cards without reading it in composition. */
+    var riffling by mutableStateOf(false)
+        private set
     val shake = Animatable(0f)
     /** Flip: the whole table turning over, in degrees about its vertical axis. */
     val tableTurn = Animatable(0f)
@@ -332,6 +339,7 @@ class TableFx {
         val lit = if (view.side == Side.DARK) 1f else 0f
         if (darkness.value != lit && !darkness.isRunning) sideEffects?.launch { darkness.snapTo(lit) }
         if (tableTurn.value != 0f && !tableTurn.isRunning) sideEffects?.launch { tableTurn.snapTo(0f) }
+        if (riffle.value != 0f && !riffle.isRunning) sideEffects?.launch { riffle.snapTo(0f) }
         if (before != null && before.round == view.round && before.current != view.current && view.phase == PhaseKind.TURN) {
             sweepTurn(before.current, view.current)
         }
@@ -352,9 +360,9 @@ class TableFx {
                     // A card scrolled out of sight in a big hand has no slot on screen; throw it from the hand instead.
                     val from = Anchor.HandCard(event.card.id).takeIf { it in anchors } ?: Anchor.Seat(view.you)
                     hiddenCards += event.card.id
-                    fly(event.card, from, Anchor.DiscardPile, fromScale = HAND_SCALE, toRotation = discardTilt(event.card))
+                    fly(event.card, from, Anchor.DiscardPile, fromScale = HAND_SCALE, toRotation = discardTilt(event.card), spin = tossSpin(event.card))
                 } else {
-                    fly(event.card, Anchor.Seat(event.player), Anchor.DiscardPile, fromScale = SEAT_SCALE, toRotation = discardTilt(event.card), flips = true)
+                    fly(event.card, Anchor.Seat(event.player), Anchor.DiscardPile, fromScale = SEAT_SCALE, toRotation = discardTilt(event.card), flips = true, spin = tossSpin(event.card))
                 }
                 land(event.card, feedback)
                 if (event.card.face.isDraw) shakeTable()
@@ -407,11 +415,14 @@ class TableFx {
                 launch { fly(null, Anchor.Seat(event.target), Anchor.Seat(event.player), fromScale = SEAT_SCALE, toScale = SEAT_SCALE) }
             }
             is EventView.HandsRotated -> flash(Anchor.DiscardPile, "Pass hands!", GameTheme.blue)
-            is EventView.DeckReshuffled -> {
-                pileUnder.clear()
-                flash(Anchor.DrawPile, "Shuffled!", GameTheme.blue)
+            is EventView.DeckReshuffled -> reshuffle()
+            is EventView.RoundWon -> coroutineScope {
+                // When this round also ends the game, GameWon right behind it throws the big confetti instead.
+                if (event.player == view.you && view.phase != PhaseKind.GAME_OVER) celebrate(big = false)
+                // Everyone sees who went out: a ring of light and a hop on the winner's seat.
+                launch { burst(Anchor.Seat(event.player), GameTheme.highlight) }
+                launch { cheerSeat(event.player) }
             }
-            is EventView.RoundWon -> if (event.player == view.you) celebrate(big = false)
             is EventView.GameWon -> celebrate(big = true)
             is EventView.Dealt -> Unit
         }
@@ -478,6 +489,31 @@ class TableFx {
         }
     }
 
+    /**
+     * The pile under the top card goes back into the deck: a few backs fly across, then the deck
+     * fans out and snaps together. The top card stays where it is.
+     */
+    private suspend fun reshuffle() = coroutineScope {
+        pileUnder.clear()
+        launch { flash(Anchor.DrawPile, "Shuffled!", GameTheme.blue) }
+        coroutineScope {
+            repeat(if (calm) 1 else RESHUFFLE_FLIGHTS) { i ->
+                launch {
+                    delay(scaled(i * RESHUFFLE_GAP_MILLIS))
+                    fly(null, Anchor.DiscardPile, Anchor.DrawPile, weight = 0.75f, spin = if (i % 2 == 0) 25f else -25f)
+                }
+            }
+        }
+        riffling = true
+        try {
+            riffle.animateTo(1f, tween(scaled(130), easing = FastOutSlowInEasing))
+            riffle.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
+        } finally {
+            // Cut short, commit puts the deck back square.
+            riffling = false
+        }
+    }
+
     /** Makes room in the hand first, then flies each drawn card into its slot. */
     private suspend fun drawIntoHand(cards: List<Card>, feedback: Feedback) = coroutineScope {
         val current = displayed ?: return@coroutineScope
@@ -513,6 +549,7 @@ class TableFx {
         toRotation: Float = 0f,
         flips: Boolean = false,
         fadesOut: Boolean = false,
+        spin: Float = 0f,
     ) {
         val start = anchors[from] ?: anchors[Anchor.DrawPile] ?: return
         val fallback = center(to) ?: return
@@ -529,6 +566,7 @@ class TableFx {
             toRotation = toRotation,
             flips = flips,
             fadesOut = fadesOut,
+            spin = if (calm) 0f else spin,
         )
         flights += flight
         try {
@@ -733,6 +771,8 @@ class TableFx {
         private const val MAX_DRAW_FLIGHTS = 5
         private const val DEAL_FLIGHTS_PER_PLAYER = 3
         private const val DEAL_GAP_MILLIS = 55L
+        private const val RESHUFFLE_FLIGHTS = 4
+        private const val RESHUFFLE_GAP_MILLIS = 70L
         private const val PILE_DEPTH = 3
         private const val BANNER_MILLIS = 1400
         private const val STAMP_MILLIS = 1150
@@ -754,6 +794,11 @@ class TableFx {
 
         /** Flight time for a throw [cardWidths] long: a hop next door is quick, a cross-table toss takes longer. */
         fun flightMillis(cardWidths: Float): Int = (200 + 60 * cardWidths).toInt().coerceIn(240, 540)
+
+        /** Which way a thrown card twirls in the air: steady per card, so it doesn't flicker between plays. */
+        fun tossSpin(card: Card): Float = if (card.id % 2 == 0) TOSS_SPIN else -TOSS_SPIN
+
+        private const val TOSS_SPIN = 18f
 
         /** A steady little tilt per card, so the discard pile looks tossed rather than stacked. */
         fun discardTilt(card: Card): Float = ((card.id * 7919) % 25 - 12).toFloat()

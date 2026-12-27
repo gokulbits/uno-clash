@@ -98,6 +98,8 @@ private const val WHEEL_BURST_MILLIS = 340
 private const val WHEEL_SEND_AFTER_MILLIS = 180L
 private const val WHEEL_LEAVE_MILLIS = 160
 private const val WHEEL_RETRY_MILLIS = 4_000L
+/** How far below its place a sheet starts as it opens. */
+private val SHEET_RISE = 24.dp
 
 /** Dims the table. Taps outside what's on it close it if it can be closed, and never reach the table underneath. */
 @Composable
@@ -119,10 +121,22 @@ private fun Scrim(onDismiss: (() -> Unit)? = null, dim: () -> Float = { 1f }, co
 /** Dims the table and holds a choice the player has to make. */
 @Composable
 private fun Overlay(onDismiss: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Scrim(onDismiss) {
+    // The dim fades in and the sheet rises into place, instead of both snapping on. Read in the layer only.
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) }
+    Scrim(onDismiss, dim = { enter.value.coerceIn(0f, 1f) }) {
         SheetSurface(
-            // Taps on the card itself mustn't count as tapping outside.
-            Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+            Modifier
+                .graphicsLayer {
+                    val e = enter.value
+                    alpha = e.coerceIn(0f, 1f)
+                    val s = 0.92f + 0.08f * e
+                    scaleX = s
+                    scaleY = s
+                    translationY = (1f - e) * SHEET_RISE.toPx()
+                }
+                // Taps on the card itself mustn't count as tapping outside.
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             onClose = onDismiss,
             content = content,
         )

@@ -1,8 +1,15 @@
 package dev.colorclash.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,11 +23,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,10 +38,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,7 +69,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -82,7 +93,15 @@ import dev.colorclash.app.ui.theme.LocalTableStyle
 fun Logo(modifier: Modifier = Modifier, letterSize: Dp = 34.dp) {
     val words = GAME_TITLE.split(" ")
     var colorIndex = 0
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // One tile per letter would be spelled out by a screen reader, so it hears the title instead.
+    Column(
+        modifier.clearAndSetSemantics {
+            contentDescription = GAME_TITLE
+            heading()
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         for (word in words) {
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 word.forEachIndexed { i, letter ->
@@ -214,10 +233,18 @@ private fun Modifier.slide(drop: Dp, sink: State<Float>): Modifier = graphicsLay
     translationY = drop.toPx() * sink.value.coerceIn(0f, 1f)
 }
 
+/**
+ * What a button does the moment a finger lands on it, on top of sinking. AppRoot sets it to a light
+ * buzz (which the vibration setting can switch off); left alone it does nothing.
+ */
+val LocalPressFeedback = staticCompositionLocalOf<() -> Unit> { {} }
+
 /** Pressed: down into the shadow, with a little squash and bounce on the way back. */
 @Composable
 private fun rememberSink(interaction: MutableInteractionSource, enabled: Boolean): State<Float> {
     val pressed by interaction.collectIsPressedAsState()
+    val onPress = LocalPressFeedback.current
+    LaunchedEffect(pressed) { if (pressed && enabled) onPress() }
     return animateFloatAsState(
         if (pressed && enabled) 1f else 0f,
         spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessHigh),
@@ -256,7 +283,8 @@ private fun ArcadeButton(
     val tint = if (enabled) GameTheme.contentOn(fill) else GameTheme.mutedText
     Box(
         modifier
-            .height(height)
+            // At least this tall; taller when the phone's font size is turned up, rather than clipping.
+            .heightIn(min = height)
             .squash(sink)
             // Round in proportion to how tall it is, so a small button isn't a scaled-down big one.
             .chunky(fill, rimColor(), height * BUTTON_ROUNDNESS, BUTTON_DROP, sink)
@@ -507,14 +535,21 @@ fun Tag(text: String, fill: Color, modifier: Modifier = Modifier, color: Color =
     )
 }
 
-/** Something on or off in a list of settings. */
+/** Something on or off in a list of settings. The whole row is the switch, so it's easy to hit. */
 @Composable
 fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(GameTheme.tagShape)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleSmall)
         Switch(
             checked = checked,
-            onCheckedChange = onChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = GameTheme.ink,
                 checkedTrackColor = GameTheme.highlight,
@@ -665,6 +700,55 @@ fun NoticeBar(text: String, modifier: Modifier = Modifier, error: Boolean = true
     )
 }
 
+/**
+ * A [NoticeBar] that slides open when there's something to say and folds away when it's gone,
+ * keeping the last words on screen while it folds.
+ */
+@Composable
+fun AnimatedNotice(text: String?, modifier: Modifier = Modifier, error: Boolean = true) {
+    val last = remember { LastWords(text.orEmpty()) }
+    if (text != null) last.text = text
+    AnimatedVisibility(
+        visible = text != null,
+        modifier = modifier,
+        enter = fadeIn(tween(NOTICE_MILLIS)) + expandVertically(tween(NOTICE_MILLIS)),
+        exit = fadeOut(tween(NOTICE_MILLIS / 2)) + shrinkVertically(tween(NOTICE_MILLIS)),
+        label = "notice",
+    ) {
+        NoticeBar(last.text, error = error)
+    }
+}
+
+/** Not state: only there so a folding notice still has its words. */
+private class LastWords(var text: String)
+
+/** A [BusyRow] that fades in and out rather than popping. */
+@Composable
+fun AnimatedBusy(visible: Boolean, text: String, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(tween(NOTICE_MILLIS)) + expandVertically(tween(NOTICE_MILLIS)),
+        exit = fadeOut(tween(NOTICE_MILLIS / 2)) + shrinkVertically(tween(NOTICE_MILLIS)),
+        label = "busy",
+    ) {
+        BusyRow(text)
+    }
+}
+
+/**
+ * Fades and lifts something into place as [progress] goes from 0 to 1, starting [from] a little
+ * smaller. Read while drawing, so an entrance never recomposes; at 1 it costs nothing.
+ */
+fun Modifier.riseIn(from: Float = 1f, progress: () -> Float): Modifier = graphicsLayer {
+    val p = FastOutSlowInEasing.transform(progress().coerceIn(0f, 1f))
+    alpha = p
+    translationY = (1f - p) * RISE_DISTANCE.toPx()
+    val scale = from + (1f - from) * p
+    scaleX = scale
+    scaleY = scale
+}
+
 /** Waiting on something that isn't a screen of its own. */
 @Composable
 fun BusyRow(text: String, modifier: Modifier = Modifier) {
@@ -721,6 +805,8 @@ fun RoomCodeTiles(code: String, modifier: Modifier = Modifier) {
     }
 }
 
+private const val NOTICE_MILLIS = 220
+private val RISE_DISTANCE = 18.dp
 private val BUTTON_BORDER = 3.dp
 private val BUTTON_EDGE = 2.dp
 private val BUTTON_DROP = 4.dp

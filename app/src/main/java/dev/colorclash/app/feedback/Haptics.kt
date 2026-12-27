@@ -2,6 +2,7 @@ package dev.colorclash.app.feedback
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -9,8 +10,17 @@ import androidx.annotation.RequiresApi
 import dev.colorclash.app.data.FeedbackSettings
 import kotlinx.coroutines.flow.StateFlow
 
-/** [SPIN] is a color hunt turning; [RUMBLE] is a big hit, like drawing six or being knocked out. */
+/**
+ * Three strengths for everyday taps: [TICK] is light (a button press), [BUMP] medium, [HEAVY] strong.
+ * [SPIN] is a color hunt turning; [RUMBLE] is a big hit, like drawing six or being knocked out.
+ */
 enum class Buzz { TICK, BUMP, HEAVY, SUCCESS, SPIN, RUMBLE }
+
+/** Light ticks closer together than this blur into one long buzz, so the extra ones are dropped. */
+const val MIN_TICK_GAP_MILLIS = 60L
+
+/** A light tick right after another buzz adds nothing; anything stronger always plays. */
+fun buzzTooSoon(kind: Buzz, sinceLastMillis: Long): Boolean = kind == Buzz.TICK && sinceLastMillis in 0L until MIN_TICK_GAP_MILLIS
 
 class Haptics(context: Context, private val settings: StateFlow<FeedbackSettings>) {
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -23,9 +33,15 @@ class Haptics(context: Context, private val settings: StateFlow<FeedbackSettings
     /** Phones with a good actuator play shaped primitives; the rest get the plain one-shots below. */
     private val primitives: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && vibrator?.let { supportsPrimitives(it) } == true
 
+    private var lastBuzzAt = Long.MIN_VALUE / 2
+
+    /** Does nothing when vibration is switched off in settings. */
     fun buzz(kind: Buzz) {
         if (!settings.value.haptics) return
         val v = vibrator?.takeIf { it.hasVibrator() } ?: return
+        val now = SystemClock.uptimeMillis()
+        if (buzzTooSoon(kind, now - lastBuzzAt)) return
+        lastBuzzAt = now
         val effect = when {
             primitives -> composed(kind)
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> when (kind) {
