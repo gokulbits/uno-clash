@@ -4,6 +4,15 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,8 +38,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -44,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.colorclash.app.colorClash
+import dev.colorclash.app.feedback.Buzz
 import dev.colorclash.app.ui.game.rememberTableClock
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -57,6 +69,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.colorclash.app.net.LocalNetwork
+import dev.colorclash.app.ui.components.AnimatedNotice
 import dev.colorclash.app.ui.components.AvatarBadge
 import dev.colorclash.app.ui.components.BigButton
 import dev.colorclash.app.ui.components.ButtonTone
@@ -69,12 +82,14 @@ import dev.colorclash.app.ui.components.RoomCodeTiles
 import dev.colorclash.app.ui.components.ScreenHeader
 import dev.colorclash.app.ui.components.SectionTitle
 import dev.colorclash.app.ui.components.SegmentedPicker
+import dev.colorclash.app.ui.components.Tag
 import dev.colorclash.app.ui.components.TextLink
 import dev.colorclash.app.ui.components.checkIcon
 import dev.colorclash.app.ui.components.closeIcon
 import dev.colorclash.app.ui.components.exitIcon
 import dev.colorclash.app.ui.components.lockIcon
 import dev.colorclash.app.ui.components.plusIcon
+import dev.colorclash.app.ui.components.riseIn
 import dev.colorclash.app.ui.theme.GameTheme
 import dev.colorclash.protocol.GameSettings
 import dev.colorclash.protocol.JoinLink
@@ -128,7 +143,17 @@ fun LobbyScreen(
             if (hosting != null) HostInvite(lobby.roomCode, hosting.port, lobby.seats.firstOrNull { it.isHost }?.name.orEmpty())
 
             Panel {
-                SectionTitle("Players ${lobby.seats.size}/${GameEngine.MAX_PLAYERS}")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SectionTitle("Players ${lobby.seats.size}/${GameEngine.MAX_PLAYERS}") }
+                    // Who's ready, at a glance; goes green once everyone is.
+                    val allReady = lobby.seats.isNotEmpty() && lobby.seats.all { it.ready }
+                    if (allReady) {
+                        Tag(readyLine(lobby), GameTheme.green)
+                    } else {
+                        // See-through, so contentOn can't judge it; white reads on every table.
+                        Tag(readyLine(lobby), GameTheme.panelStrong, color = GameTheme.text)
+                    }
+                }
                 PlayerGrid(lobby, hosting)
             }
 
@@ -194,12 +219,25 @@ private fun LobbyActions(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        startError?.let { NoticeBar(it) }
-        notice?.let { NoticeBar(it, error = false) }
+        AnimatedNotice(startError)
+        AnimatedNotice(notice, error = false)
         if (hosting != null) {
-            BigButton(startLabel(lobby), ButtonTone.PRIMARY, onStart, enabled = lobby.canStart)
+            // The moment the last player readies up, the start button gives a little hop and a buzz.
+            val app = LocalContext.current.colorClash
+            val hop = remember { Animatable(0f) }
+            var couldStart by remember { mutableStateOf(lobby.canStart) }
+            LaunchedEffect(lobby.canStart) {
+                if (lobby.canStart && !couldStart) {
+                    app.feedback.buzz(Buzz.BUMP)
+                    hop.snapTo(1f)
+                    hop.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow))
+                }
+                couldStart = lobby.canStart
+            }
+            BigButton(startLabel(lobby), ButtonTone.PRIMARY, onStart, Modifier.hopping(hop.asState()), enabled = lobby.canStart)
         } else if (me != null) {
             if (me.ready) {
+                HintText(guestWaitLine(lobby), textAlign = TextAlign.Center)
                 BigButton("Ready! Tap to undo", ButtonTone.QUIET, { onReady(false) }, icon = { checkIcon(it) })
             } else {
                 // Nudges until they tap it, on the slow table clock rather than every frame.
@@ -209,6 +247,12 @@ private fun LobbyActions(
             }
         }
     }
+}
+
+private fun Modifier.hopping(hop: State<Float>): Modifier = graphicsLayer {
+    val scale = 1f + 0.06f * hop.value
+    scaleX = scale
+    scaleY = scale
 }
 
 private fun Modifier.nudging(pulse: State<Float>): Modifier = graphicsLayer {
@@ -253,7 +297,13 @@ private fun HostInvite(roomCode: String, port: Int, hostName: String) {
     Panel {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (addresses.isNotEmpty()) {
-                QrCode(link, Modifier.size(112.dp).clickable(onClickLabel = "Show a bigger QR code") { bigQr = true })
+                QrCode(
+                    link,
+                    Modifier
+                        .size(112.dp)
+                        .clickable(onClickLabel = "Show a bigger QR code") { bigQr = true }
+                        .semantics { contentDescription = "QR code to join this room" },
+                )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(clashName(hostName), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -292,12 +342,15 @@ private fun PlayerGrid(lobby: LobbyView, hosting: LobbyHostControls?) {
                     if (seat == null) {
                         AddBotTile(tile) { hosting?.addBot?.invoke() }
                     } else {
-                        PlayerTile(
-                            seat,
-                            isYou = seat.seat == lobby.you,
-                            onRemove = hosting?.takeIf { seat.isBot }?.let { { it.removeBot(seat.seat) } },
-                            modifier = tile,
-                        )
+                        // Keyed, so a player who arrives gets their own pop-in and the others stay put.
+                        key(seat.seat, seat.name) {
+                            PlayerTile(
+                                seat,
+                                isYou = seat.seat == lobby.you,
+                                onRemove = hosting?.takeIf { seat.isBot }?.let { { it.removeBot(seat.seat) } },
+                                modifier = tile,
+                            )
+                        }
                     }
                 }
                 repeat(PLAYERS_PER_ROW - row.size) { Spacer(Modifier.weight(1f)) }
@@ -308,7 +361,9 @@ private fun PlayerGrid(lobby: LobbyView, hosting: LobbyHostControls?) {
 
 @Composable
 private fun PlayerTile(seat: SeatInfo, isYou: Boolean, onRemove: (() -> Unit)?, modifier: Modifier) {
-    Box(modifier) {
+    val arrive = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { arrive.animateTo(1f, tween(TILE_ARRIVE_MILLIS)) }
+    Box(modifier.riseIn(from = TILE_START_SCALE) { arrive.value }) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -320,15 +375,20 @@ private fun PlayerTile(seat: SeatInfo, isYou: Boolean, onRemove: (() -> Unit)?, 
         ) {
             Box {
                 AvatarBadge(seat, size = 42.dp)
-                // Ready shows as a tick on the avatar.
-                if (seat.ready) {
+                // Ready shows as a tick on the avatar, which pops on and shrinks away.
+                AnimatedVisibility(
+                    visible = seat.ready,
+                    modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 2.dp),
+                    enter = scaleIn(spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium)) + fadeIn(tween(TICK_MILLIS)),
+                    exit = scaleOut(tween(TICK_MILLIS)) + fadeOut(tween(TICK_MILLIS)),
+                    label = "ready",
+                ) {
                     Box(
                         Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = 4.dp, y = 2.dp)
                             .size(18.dp)
                             .clip(CircleShape)
-                            .background(GameTheme.green),
+                            .background(GameTheme.green)
+                            .semantics { contentDescription = "Ready" },
                         contentAlignment = Alignment.Center,
                     ) {
                         Canvas(Modifier.size(11.dp)) { checkIcon(GameTheme.contentOn(GameTheme.green)) }
@@ -347,7 +407,7 @@ private fun PlayerTile(seat: SeatInfo, isYou: Boolean, onRemove: (() -> Unit)?, 
             Text(tag, color = color, style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, maxLines = 1)
         }
         onRemove?.let {
-            RoundIconButton("Remove bot", it, Modifier.align(Alignment.TopEnd).padding(2.dp), size = 28.dp) { tint -> closeIcon(tint) }
+            RoundIconButton("Remove ${seat.name}", it, Modifier.align(Alignment.TopEnd).padding(2.dp), size = 32.dp) { tint -> closeIcon(tint) }
         }
     }
 }
@@ -558,3 +618,6 @@ private fun openHotspotSettings(context: Context) {
 }
 
 private const val PLAYERS_PER_ROW = 3
+private const val TILE_ARRIVE_MILLIS = 260
+private const val TILE_START_SCALE = 0.8f
+private const val TICK_MILLIS = 160

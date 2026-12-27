@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.colorclash.app.ui.theme.GameTheme
 import dev.colorclash.rules.CardColor
+import kotlin.math.hypot
 
 /**
  * The mat the discard pile is dealt onto, in whatever color is in play. It is the one thing on the
@@ -59,15 +61,55 @@ fun ColorAura(
         change.snapTo(1f)
         change.animateTo(0f, tween(CHANGE_MILLIS, easing = FastOutSlowInEasing))
     }
+    // A new color floods the mat from the middle out, over the old one, rather than a flat crossfade.
+    // Plain holders, not snapshot state: only the draw reads them, and the wipe's own frames redraw it.
+    val target = GameTheme.cardColor(color)
+    val wipe = remember { Animatable(1f) }
+    val wipeFrom = remember { ColorHolder(target) }
+    val wipeTo = remember { ColorHolder(target) }
+    LaunchedEffect(target) {
+        if (wipeTo.color == target) return@LaunchedEffect
+        // Cut off halfway by another change: carry on from whichever color was showing more.
+        if (wipe.value >= 0.5f) wipeFrom.color = wipeTo.color
+        wipeTo.color = target
+        wipe.snapTo(0f)
+        wipe.animateTo(1f, tween(WIPE_MILLIS, easing = FastOutSlowInEasing))
+    }
     val shapes = LocalColorShapes.current
     val edge = remember { Path() }
+    val bodyEdge = remember { Path() }
+    val front = remember { Path() }
     val reach = MAT_PAD + SOFT_STEP * SOFT_RINGS
     val box = Modifier.freeSize(cardWidth + reach * 2, cardWidth * CARD_ASPECT + reach * 2)
     Canvas(box) {
         if (strength < 0.01f) return@Canvas
         val (at, mat, corner) = matBounds(cardWidth, land.value, change.value)
         softEdge(tint, at, mat, corner, strength)
-        drawRoundRect(tint, at, mat, CornerRadius(corner), alpha = strength * (0.55f + 0.2f * change.value))
+        val alpha = strength * (0.55f + 0.2f * change.value)
+        val w = wipe.value
+        if (w >= 1f) {
+            drawRoundRect(wipeTo.color, at, mat, CornerRadius(corner), alpha = alpha)
+        } else {
+            // The old color outside a growing disc, the new one inside it, and a bright rim on the front.
+            val radius = hypot(mat.width, mat.height) / 2f * w
+            front.reset()
+            front.addOval(Rect(center, radius))
+            bodyEdge.reset()
+            bodyEdge.addRoundRect(RoundRect(Rect(at, mat), CornerRadius(corner)))
+            clipPath(front, ClipOp.Difference) {
+                drawRoundRect(wipeFrom.color, at, mat, CornerRadius(corner), alpha = alpha)
+            }
+            clipPath(bodyEdge) {
+                drawCircle(wipeTo.color, radius, center, alpha = alpha)
+                drawCircle(
+                    lerp(wipeTo.color, GameTheme.text, 0.5f),
+                    radius,
+                    center,
+                    alpha = strength * 0.7f * (1f - w),
+                    style = Stroke(WIPE_RIM.toPx()),
+                )
+            }
+        }
     }
     Canvas(box.graphicsLayer()) {
         if (strength < 0.01f) return@Canvas
@@ -94,6 +136,9 @@ fun ColorAura(
         }
     }
 }
+
+/** A color the draw reads and the wipe's effect writes; see [ColorAura]. */
+private class ColorHolder(var color: Color)
 
 private data class MatBounds(val at: Offset, val size: Size, val corner: Float)
 
@@ -143,6 +188,8 @@ private fun Modifier.freeSize(width: Dp, height: Dp) = layout { measurable, _ ->
 private const val COLOR_FADE = 420
 private const val LAND_MILLIS = 600
 private const val CHANGE_MILLIS = 900
+private const val WIPE_MILLIS = 460
+private val WIPE_RIM = 3.dp
 /** How far the mat reaches past the cards, before its soft edge. */
 private val MAT_PAD = 15.dp
 private val MAT_BORDER = 2.dp

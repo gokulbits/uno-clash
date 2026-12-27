@@ -8,9 +8,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -32,16 +35,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.colorclash.app.ColorClashApp
 import dev.colorclash.app.data.SavedSession
+import dev.colorclash.app.feedback.Buzz
 import dev.colorclash.app.session.Permissions
 import dev.colorclash.app.session.Session
 import dev.colorclash.app.ui.components.BigButton
 import dev.colorclash.app.ui.components.ButtonTone
 import dev.colorclash.app.ui.components.GameDialog
 import dev.colorclash.app.ui.components.HintText
+import dev.colorclash.app.ui.components.LocalPressFeedback
 import dev.colorclash.app.ui.game.LocalCardMeasurer
 import dev.colorclash.app.ui.home.HomeScreen
 import dev.colorclash.app.ui.join.JoinScreen
@@ -81,6 +87,8 @@ fun AppRoot(app: ColorClashApp, incomingLink: JoinLink?, onLinkHandled: () -> Un
     val table = GameTheme.table(looks.table)
     val rejoin by produceState<SavedSession?>(null, session) { value = sessions.rejoinable() }
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    // The menu's opening plays once per launch, not every time you come back to it.
+    var introPlayed by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var offeredLink by remember { mutableStateOf<JoinLink?>(null) }
@@ -130,7 +138,11 @@ fun AppRoot(app: ColorClashApp, incomingLink: JoinLink?, onLinkHandled: () -> Un
         }
     }
 
+    // A light tick under the finger whenever a button goes down. Haptics checks the vibration setting.
+    val pressBuzz = remember(app) { { app.feedback.buzz(Buzz.TICK) } }
+
     CompositionLocalProvider(
+        LocalPressFeedback provides pressBuzz,
         LocalTableStyle provides table,
         LocalCardBack provides GameTheme.cardBack(looks.cardBack),
         LocalCardMeasurer provides rememberTextMeasurer(cacheSize = CARD_LABELS_CACHED),
@@ -154,8 +166,13 @@ fun AppRoot(app: ColorClashApp, incomingLink: JoinLink?, onLinkHandled: () -> Un
                     val change = if (from is Destination.Menu && to is Destination.Menu) {
                         // A short slide the way you're heading; just enough to feel like going somewhere.
                         val direction = if (to.screen.depth >= from.screen.depth) 1 else -1
-                        (slideInHorizontally(tween(SCREEN_MILLIS)) { direction * it / 10 } + fadeIn(tween(SCREEN_MILLIS))) togetherWith
-                            (slideOutHorizontally(tween(SCREEN_MILLIS)) { -direction * it / 10 } + fadeOut(tween(SCREEN_MILLIS / 2)))
+                        val move = tween<IntOffset>(SCREEN_MILLIS, easing = FastOutSlowInEasing)
+                        (slideInHorizontally(move) { direction * it / 10 } + fadeIn(tween(SCREEN_MILLIS))) togetherWith
+                            (slideOutHorizontally(move) { -direction * it / 10 } + fadeOut(tween(SCREEN_MILLIS / 2)))
+                    } else if (to is Destination.Room) {
+                        // Into a room: it grows in from just behind, like stepping up to the table.
+                        (fadeIn(tween(ROOM_MILLIS)) + scaleIn(tween(ROOM_MILLIS, easing = LinearOutSlowInEasing), initialScale = ROOM_START_SCALE)) togetherWith
+                            fadeOut(tween(SCREEN_MILLIS / 2))
                     } else {
                         // No exit: a room that's closing has nothing worth showing on its way out.
                         fadeIn(tween(SCREEN_MILLIS)) togetherWith ExitTransition.None
@@ -185,6 +202,8 @@ fun AppRoot(app: ColorClashApp, incomingLink: JoinLink?, onLinkHandled: () -> Un
                             onPractice = { withPermissions(Permissions.hosting()) { sessions.host(bots = PRACTICE_BOTS) } },
                             onRejoin = { saved -> withPermissions(Permissions.network()) { sessions.rejoin(saved) } },
                             onSettings = { screen = Screen.SETTINGS },
+                            intro = !introPlayed,
+                            onIntroPlayed = { introPlayed = true },
                         )
                         Screen.JOIN -> {
                             BackHandler { screen = Screen.HOME }
@@ -198,6 +217,8 @@ fun AppRoot(app: ColorClashApp, incomingLink: JoinLink?, onLinkHandled: () -> Un
                                 onScan = { screen = Screen.SCAN },
                                 onJoinCode = { code -> withPermissions(Permissions.network()) { sessions.joinByCode(code) } },
                                 onJoinAddress = { ip, port, code -> withPermissions(Permissions.network()) { sessions.joinAddress(ip, port, code) } },
+                                // Typing again means the last error has been read.
+                                onEdit = { if (!busy) message = null },
                             )
                         }
                         Screen.SETTINGS -> {
@@ -255,5 +276,7 @@ fun AppRoot(app: ColorClashApp, incomingLink: JoinLink?, onLinkHandled: () -> Un
 }
 
 private const val SCREEN_MILLIS = 220
+private const val ROOM_MILLIS = 280
+private const val ROOM_START_SCALE = 0.94f
 // Plenty for the digits and +2/+4 at the few sizes a card gets drawn.
 private const val CARD_LABELS_CACHED = 64

@@ -1,6 +1,9 @@
 package dev.colorclash.app.ui.game
 
 import dev.colorclash.app.ui.game.fx.TableFx
+import dev.colorclash.rules.Card
+import dev.colorclash.rules.CardColor
+import dev.colorclash.rules.Face
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -41,5 +44,13 @@ class TableClockTest {
         assertTrue(TableFx.flightMillis(4f) > TableFx.flightMillis(1f))
         assertEquals(240, TableFx.flightMillis(0f))
         assertEquals(540, TableFx.flightMillis(50f))
+    }
+
+    @Test
+    fun `a thrown card always twirls the same way, and only a little`() {
+        val card = Card(41, Face.SEVEN, CardColor.BLUE)
+        assertEquals(TableFx.tossSpin(card), TableFx.tossSpin(card.copy()))
+        assertEquals(-TableFx.tossSpin(Card(40, Face.SEVEN, CardColor.BLUE)), TableFx.tossSpin(card))
+        assertTrue((0 until 200).all { kotlin.math.abs(TableFx.tossSpin(Card(it, Face.ONE, CardColor.RED))) <= 30f })
     }
 }

@@ -1,6 +1,7 @@
 package dev.colorclash.app.ui.game
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -9,6 +10,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -59,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -67,11 +71,13 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -82,8 +88,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.colorclash.app.colorClash
 import dev.colorclash.app.data.FeedbackSettings
 import dev.colorclash.app.data.PlaySettings
+import dev.colorclash.app.feedback.Buzz
 import dev.colorclash.app.ui.components.AvatarBadge
 import dev.colorclash.app.ui.components.BigButton
 import dev.colorclash.app.ui.components.ButtonLabel
@@ -115,6 +123,7 @@ import dev.colorclash.protocol.SeatView
 import dev.colorclash.rules.Card
 import dev.colorclash.rules.Direction
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -409,21 +418,24 @@ private fun OpponentSeat(
     val pulse = LocalPulse.current
     // A plate under whoever's playing (yellow) and whoever's next (blue). Only those two: with five
     // opponents the seats overlap, and a plate on every one turned the arc into a pile of boxes.
-    val plateEdge = when {
-        isCurrent -> GameTheme.highlight
-        isNext -> GameTheme.blue
-        else -> null
-    }
+    // The plate fades and recolors as the turn moves on instead of popping, so the eye can follow it.
+    // Both values are read only while drawing, so the fade doesn't recompose the seat.
+    val plateOn by animateFloatAsState(if (isCurrent || isNext) 1f else 0f, tween(PLATE_FADE_MILLIS), label = "plate")
+    val plateEdge by animateColorAsState(if (isNext && !isCurrent) GameTheme.blue else GameTheme.highlight, tween(PLATE_FADE_MILLIS), label = "plateEdge")
     Column(
         modifier
             .alpha(if (seat.knockedOut) 0.5f else 1f)
-            .then(
-                if (plateEdge != null) {
-                    Modifier.background(GameTheme.shadow.copy(alpha = 0.32f), SEAT_SHAPE).border(2.dp, plateEdge, SEAT_SHAPE)
-                } else {
-                    Modifier
-                },
-            )
+            .drawWithCache {
+                val outline = SEAT_SHAPE.createOutline(size, layoutDirection, this)
+                val edge = Stroke(2.dp.toPx())
+                onDrawBehind {
+                    val on = plateOn
+                    if (on > 0.01f) {
+                        drawOutline(outline, GameTheme.shadow, alpha = 0.32f * on)
+                        drawOutline(outline, plateEdge, alpha = on, style = edge)
+                    }
+                }
+            }
             .padding(top = 6.dp, bottom = 4.dp)
             .then(
                 if (onPeek != null) {
@@ -550,11 +562,17 @@ private fun CenterTable(
                     .then(fx.anchor(Anchor.DrawPile))
                     .then(if (controls.canDraw) Modifier.pulsing(pulse, 1.05f) else Modifier),
             ) {
-                // A couple of cards peeking out underneath, so it reads as a deck.
-                if (view.drawPileCount > 2) CardBack(TABLE_CARD_WIDTH, Modifier.offset(3.dp, 5.dp), elevation = 1.dp)
-                if (view.drawPileCount > 1) CardBack(TABLE_CARD_WIDTH, Modifier.offset(1.5.dp, 2.5.dp), elevation = 1.dp)
+                // A couple of cards peeking out underneath, so it reads as a deck. A reshuffle fans them
+                // out to either side and snaps them back (read in the layer, so it only redraws).
+                if (view.drawPileCount > 2 || fx.riffling) {
+                    CardBack(TABLE_CARD_WIDTH, Modifier.offset(3.dp, 5.dp).riffled(fx, -1f), elevation = 1.dp)
+                }
+                if (view.drawPileCount > 1 || fx.riffling) {
+                    CardBack(TABLE_CARD_WIDTH, Modifier.offset(1.5.dp, 2.5.dp).riffled(fx, 1f), elevation = 1.dp)
+                }
                 Box(
                     Modifier
+                        .graphicsLayer { translationY = -RIFFLE_LIFT.toPx() * fx.riffle.value }
                         .clip(PILE_SHAPE)
                         .then(if (controls.canDraw) Modifier.border(3.dp, GameTheme.highlight, PILE_SHAPE) else Modifier)
                         .clickable(enabled = controls.canDraw, onClick = onDraw),
@@ -587,7 +605,8 @@ private fun CenterTable(
                             top,
                             TABLE_CARD_WIDTH,
                             Modifier.graphicsLayer {
-                                rotationZ = TableFx.discardTilt(top)
+                                // The bump's spring swings past zero, so the card twists a touch and settles.
+                                rotationZ = TableFx.discardTilt(top) + LAND_TWIST * fx.pileBump.value
                                 val bump = 1f + 0.06f * fx.pileBump.value
                                 scaleX = bump
                                 scaleY = bump
@@ -733,6 +752,8 @@ private fun Hand(view: PlayerView, fx: TableFx, play: PlaySettings, onPlay: (Int
     val mid = (cards.size - 1) / 2f
     val tilt = if (cards.size <= 1) 0f else (30f / cards.size).coerceAtMost(5f)
     val slice = if (cards.size > 6) HAND_CARD_WIDTH - 36.dp else HAND_CARD_WIDTH - 22.dp
+    val feedback = LocalContext.current.colorClash.feedback
+    val yourTurn = view.isYourTurn
     LazyRow(
         Modifier
             .fillMaxWidth()
@@ -772,6 +793,8 @@ private fun Hand(view: PlayerView, fx: TableFx, play: PlaySettings, onPlay: (Int
                         selected = null
                         onPlay(card.id)
                     },
+                    // A card that can't go: a little buzz on your turn, where it's a real "no"; off turn just the rattle.
+                    onRefused = { if (yourTurn) feedback.buzz(Buzz.TICK) },
                     anchor = fx.anchor(Anchor.HandCard(card.id), rotation, pivotY = HAND_PIVOT),
                     modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true),
                 )
@@ -791,12 +814,39 @@ private fun HandCard(
     selected: Boolean,
     onTap: () -> Unit,
     onPlay: () -> Unit,
+    onRefused: () -> Unit,
     anchor: Modifier,
     modifier: Modifier,
 ) {
+    val scope = rememberCoroutineScope()
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    // Under your finger the card rises a little and swells; let go and it springs back.
+    val squeeze by animateFloatAsState(
+        if (pressed) 1f else 0f,
+        spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+        label = "press",
+    )
+    // Side-to-side rattle for a tap on a card that can't be played.
+    val refuse = remember { Animatable(0f) }
+    // A card that just flew in lands with a little bounce instead of simply appearing.
+    val settle = remember { Animatable(0f) }
+    val landed by remember(card.id) { derivedStateOf { !incoming() } }
+    var flewIn by remember(card.id) { mutableStateOf(false) }
+    LaunchedEffect(landed) {
+        if (!landed) {
+            flewIn = true
+        } else if (flewIn) {
+            flewIn = false
+            // Starts where the flight left it and dips on with the same downward push: no jump.
+            settle.snapTo(0f)
+            settle.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium), initialVelocity = -SETTLE_KICK)
+        }
+    }
     var dragY by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val playThreshold = with(LocalDensity.current) { 70.dp.toPx() }
+    val refuseKick = with(LocalDensity.current) { REFUSE_SHAKE.toPx() } * REFUSE_OMEGA
     val lift by animateDpAsState(
         when {
             selected -> (-34).dp
@@ -820,9 +870,11 @@ private fun HandCard(
             .then(anchor)
             .graphicsLayer {
                 rotationZ = tilt
-                translationY = pull
+                val pop = squeeze + settle.value
+                translationX = refuse.value
+                translationY = pull - PRESS_LIFT.toPx() * pop
                 transformOrigin = TransformOrigin(0.5f, HAND_PIVOT)
-                val reach = 1f + 0.08f * (-pull / playThreshold).coerceIn(0f, 1f)
+                val reach = (1f + 0.08f * (-pull / playThreshold).coerceIn(0f, 1f)) * (1f + 0.05f * pop)
                 scaleX = reach
                 scaleY = reach
                 alpha = if (incoming()) 0f else 1f
@@ -830,7 +882,7 @@ private fun HandCard(
             .then(
                 if (playable) {
                     Modifier
-                        .clickable(onClick = onTap)
+                        .clickable(interactionSource = press, indication = LocalIndication.current, onClick = onTap)
                         .pointerInput(card.id) {
                             detectVerticalDragGestures(
                                 onDragStart = { dragging = true },
@@ -846,7 +898,18 @@ private fun HandCard(
                             ) { _, dy -> dragY = (dragY + dy).coerceAtMost(0f) }
                         }
                 } else {
-                    Modifier
+                    Modifier.clickable(interactionSource = press, indication = null) {
+                        onRefused()
+                        scope.launch {
+                            // Same kick-and-spring as the table's wobble: one quick, dying rattle.
+                            refuse.snapTo(0f)
+                            refuse.animateTo(
+                                0f,
+                                spring(dampingRatio = 0.3f, stiffness = REFUSE_STIFFNESS),
+                                initialVelocity = refuseKick,
+                            )
+                        }
+                    }
                 },
             ),
     ) {
@@ -1107,6 +1170,28 @@ private fun Modifier.pulsing(pulse: State<Float>, peak: Float = 1.08f): Modifier
 
 private fun PhaseKind.isLive() = this != PhaseKind.ROUND_OVER && this != PhaseKind.GAME_OVER
 
+/** Fans a spare deck card out to one [side] (-1 left, 1 right) while a reshuffle riffles it. */
+private fun Modifier.riffled(fx: TableFx, side: Float): Modifier = graphicsLayer {
+    val r = fx.riffle.value
+    translationX = side * RIFFLE_SPREAD.toPx() * r
+    rotationZ = side * 9f * r
+}
+
+/** How far a spare deck card fans out in a reshuffle, and how far the top one lifts. */
+private val RIFFLE_SPREAD = 16.dp
+private val RIFFLE_LIFT = 6.dp
+/** Degrees the top of the pile twists as it lands, at the bump's peak. */
+private const val LAND_TWIST = 1.5f
+/** How far a card you can't play rattles side to side when you tap it. */
+private val REFUSE_SHAKE = 7.dp
+private const val REFUSE_STIFFNESS = 1500f
+/** sqrt(REFUSE_STIFFNESS): turns the shake's width into the kick that starts it. */
+private const val REFUSE_OMEGA = 38.7f
+/** How far a hand card rises under your finger. A landing card dips by some of the same. */
+private val PRESS_LIFT = 6.dp
+/** How hard a card that flew in sinks into the hand, in press-lifts a second. */
+private const val SETTLE_KICK = 24f
+
 /** Hand cards lean around a point this far down their height, below the card itself. */
 private const val HAND_PIVOT = 1.2f
 private const val REACTIONS_PER_ROW = 6
@@ -1114,6 +1199,7 @@ private val BUZZER_SIZE = 76.dp
 private val YOU_ROW_HEIGHT = 60.dp
 private val SEAT_WIDTH = 76.dp
 private val SEAT_SHAPE = RoundedCornerShape(18.dp)
+private const val PLATE_FADE_MILLIS = 260
 private val LOG_SHAPE = RoundedCornerShape(16.dp)
 /** How far down the opponents' strip the felt starts, so the far seats sit on its rim. */
 private val FELT_TOP = 52.dp
