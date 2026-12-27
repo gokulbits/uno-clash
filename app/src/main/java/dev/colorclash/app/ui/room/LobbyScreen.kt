@@ -4,15 +4,11 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -375,16 +371,24 @@ private fun PlayerTile(seat: SeatInfo, isYou: Boolean, onRemove: (() -> Unit)?, 
         ) {
             Box {
                 AvatarBadge(seat, size = 42.dp)
-                // Ready shows as a tick on the avatar, which pops on and shrinks away.
-                AnimatedVisibility(
-                    visible = seat.ready,
-                    modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 2.dp),
-                    enter = scaleIn(spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium)) + fadeIn(tween(TICK_MILLIS)),
-                    exit = scaleOut(tween(TICK_MILLIS)) + fadeOut(tween(TICK_MILLIS)),
+                // Ready shows as a tick on the avatar, which pops on and shrinks away. Plain state rather
+                // than AnimatedVisibility: inside this Column's Box that only resolves to the Column's version.
+                val tick = animateFloatAsState(
+                    if (seat.ready) 1f else 0f,
+                    if (seat.ready) spring<Float>(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium) else tween<Float>(TICK_MILLIS),
                     label = "ready",
-                ) {
+                )
+                if (seat.ready || tick.value > 0.01f) {
                     Box(
                         Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 4.dp, y = 2.dp)
+                            .graphicsLayer {
+                                val t = tick.value
+                                scaleX = t
+                                scaleY = t
+                                alpha = t.coerceIn(0f, 1f)
+                            }
                             .size(18.dp)
                             .clip(CircleShape)
                             .background(GameTheme.green)
