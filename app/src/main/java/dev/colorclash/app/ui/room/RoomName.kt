@@ -18,7 +18,7 @@ fun startLabel(lobby: LobbyView): String {
         lobby.seats.size < GameEngine.MIN_PLAYERS -> "Need another player"
         waiting.size == 1 -> "Waiting for ${waiting.single().trim()}"
         waiting.isNotEmpty() -> "Waiting for ${waiting.size} players"
-        else -> "Waiting for everyone to be ready"
+        else -> "Waiting for everyone"
     }
 }
 
